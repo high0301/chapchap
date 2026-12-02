@@ -7,15 +7,15 @@
 # - 있으면: 그 브랜치 끝 위에 지금 release 의 파일을 담은 커밋 하나를 더한다. 그래서 배포용 레포의 기록은
 #   "v0.1.0", "v0.1.1" … 처럼 올린 버전만 이어지고, 이미 받아 간 사람도 그대로 업데이트할 수 있다 (강제 푸시 없음).
 # - 파일이 바뀌지 않았으면 아무것도 올리지 않는다.
-# 작성자는 github-actions 봇으로 둔다. .github·docs 폴더와 .gitignore 는 올리지 않는다 (토큰에 Contents 권한만 있으면 된다).
+# 작성자는 high0301 계정(high0301@gmail.com)으로 둔다. .github·docs 폴더와 .gitignore 는 올리지 않는다 (토큰에 Contents 권한만 있으면 된다).
 set -euo pipefail
 
 url="$1"
 branch="$2"
 reset="${3:-}"
 
-export GIT_AUTHOR_NAME="github-actions[bot]"
-export GIT_AUTHOR_EMAIL="41898283+github-actions[bot]@users.noreply.github.com"
+export GIT_AUTHOR_NAME="high0301"
+export GIT_AUTHOR_EMAIL="high0301@gmail.com"
 export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME"
 export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
 
