@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { Spinner } from "@/app/components/spinner";
 import { Button } from "@/app/components/button";
 import { ConfirmDialog } from "@/app/components/confirm-dialog";
 import { FieldHint, FieldLabel, FormError } from "@/app/components/field";
@@ -236,7 +237,14 @@ function Images({ images }: { images: TodoCharacterImage[] }) {
                 pending ? "pointer-events-none opacity-50" : ""
               }`}
             >
-              {pending ? "올리는 중…" : "+ 이미지"}
+              {pending ? (
+                <span className="flex items-center gap-1.5">
+                  <Spinner />
+                  올리는 중…
+                </span>
+              ) : (
+                "+ 이미지"
+              )}
               <input
                 type="file"
                 accept={ACCEPT}
@@ -268,7 +276,14 @@ function ImageCard({ image }: { image: TodoCharacterImage }) {
       </div>
       <div className="mt-2 flex justify-center gap-3 text-[11px] text-muted">
         <label className={`cursor-pointer hover:text-ink ${pending ? "pointer-events-none" : ""}`}>
-          {pending ? "바꾸는 중…" : "바꾸기"}
+          {pending ? (
+            <span className="flex items-center gap-1">
+              <Spinner className="size-3" />
+              바꾸는 중…
+            </span>
+          ) : (
+            "바꾸기"
+          )}
           <input
             type="file"
             accept={ACCEPT}
@@ -498,6 +513,7 @@ function Gifts({ name, gifts }: { name: string; gifts: TodoGift[] }) {
           className="field min-w-0 flex-1"
         />
         <Button type="submit" variant="solid" size="md" disabled={pending || full || !file || !giftName.trim()}>
+          {pending && <Spinner />}
           추가
         </Button>
       </form>

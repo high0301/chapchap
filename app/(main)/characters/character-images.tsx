@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { Spinner } from "@/app/components/spinner";
 import { Button } from "@/app/components/button";
 import { ConfirmDialog } from "@/app/components/confirm-dialog";
 import { FieldHint, FieldLabel, FormError } from "@/app/components/field";
@@ -148,6 +149,7 @@ function AddImageForm({ characterId }: { characterId: number }) {
 
       <div className="flex items-center gap-3">
         <Button type="submit" variant="solid" disabled={pending}>
+          {pending && <Spinner />}
           {pending ? "올리는 중…" : "추가"}
         </Button>
         <FormError>{state.error}</FormError>
@@ -161,6 +163,7 @@ function ImageCard({ image }: { image: CharacterImage }) {
   const [error, setError] = useState<string>();
   const [confirming, setConfirming] = useState(false);
   const [pending, start] = useTransition();
+  const [loaded, setLoaded] = useState(false);
   const url = characterImageUrl(image.id);
 
   function save() {
@@ -176,17 +179,27 @@ function ImageCard({ image }: { image: CharacterImage }) {
   return (
     <li className="w-28">
       <div
-        className={`flex items-center justify-center overflow-hidden rounded-md bg-wash/60 ${
+        className={`relative flex items-center justify-center overflow-hidden rounded-md bg-wash/60 ${
           image.kind === "profile" ? "size-28" : "h-40 w-28"
         }`}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
+          // 이미 받아 둔 이미지는 hydrate 전에 load 가 끝나 onLoad 가 안 올 수 있어 complete 도 본다.
+          ref={(el) => void (el?.complete && setLoaded(true))}
           src={image.kind === "profile" ? `${url}?s=256` : `${url}?w=480`}
           alt=""
           loading="lazy"
+          onLoad={() => setLoaded(true)}
+          onError={() => setLoaded(true)}
           className={`size-full ${image.kind === "profile" ? "object-cover" : "object-contain"}`}
         />
+        {/* 막 올린 이미지는 서버가 줄인 사본을 처음 만드느라 늦게 뜬다 */}
+        {!loaded && (
+          <span className="absolute inset-0 flex items-center justify-center text-muted">
+            <Spinner className="size-5" />
+          </span>
+        )}
       </div>
       <input
         value={keyword}

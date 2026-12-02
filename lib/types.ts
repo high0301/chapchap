@@ -37,6 +37,9 @@ export type CharacterProfile = CharacterWithOwner & {
   appearance: string | null;
   description: string | null;
   portraitUrl: string | null;
+  /** 프로필 화면에서 옮긴 전신 이미지 위치 (이미지 너비/높이에 대한 %) */
+  portraitX: number;
+  portraitY: number;
 };
 
 export const PROFILE_LIMITS = { name: 40, shortName: 40, age: 40, gender: 40, height: 40, appearance: 2000, description: 10000 } as const;

@@ -47,11 +47,14 @@ type ProfileRow = CharacterRow & {
   appearance: string | null;
   description: string | null;
   has_portrait: boolean;
+  portrait_x: number;
+  portrait_y: number;
 };
 
 const profileColumns = () => sql`
   c.id, c.name, c.avatar is not null as has_avatar, c.updated_at, c.owner_id, u.display_name as owner_name,
-  c.short_name, c.age, c.gender, c.height, c.appearance, c.description, c.portrait is not null as has_portrait`;
+  c.short_name, c.age, c.gender, c.height, c.appearance, c.description, c.portrait is not null as has_portrait,
+  c.portrait_x, c.portrait_y`;
 
 function toProfile(r: ProfileRow): CharacterProfile {
   return {
@@ -65,6 +68,8 @@ function toProfile(r: ProfileRow): CharacterProfile {
     appearance: r.appearance,
     description: r.description,
     portraitUrl: r.has_portrait ? `/api/characters/${r.id}/portrait?v=${r.updated_at.getTime()}` : null,
+    portraitX: r.portrait_x,
+    portraitY: r.portrait_y,
   };
 }
 

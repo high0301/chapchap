@@ -30,3 +30,12 @@ export async function saveProfileSides(rawSpaceId: number, changes: { l?: number
       right_id = case when ${hasR} then excluded.right_id else profile_space_stage.right_id end,
       saved_at = now()`;
 }
+
+/** 프로필 화면에서 끌어 옮긴 전신 이미지 위치를 저장한다. 내 캐릭터만. updated_at 은 두어 이미지 캐시를 깨지 않는다. */
+export async function savePortraitOffset(id: number, x: number, y: number) {
+  const user = await requireUser();
+  const clamp = (v: number) => (Number.isFinite(v) ? Math.max(-100, Math.min(100, v)) : 0);
+  await sql`
+    update characters set portrait_x = ${clamp(x)}, portrait_y = ${clamp(y)}
+    where id = ${id} and owner_id = ${user.id} and deleted_at is null`;
+}

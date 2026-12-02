@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { ImagePlus } from "lucide-react";
 import { Button } from "@/app/components/button";
+import { Spinner } from "@/app/components/spinner";
 import { FieldHint, FieldLabel } from "@/app/components/field";
 import { cn } from "@/lib/utils";
 import { blockAssetKey, HOME_LAYOUTS, type HomeDesign } from "@/lib/home-design";
@@ -191,6 +192,9 @@ function ImagePicker({
   onRemove: () => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const [picked, setPicked] = useState(false);
+  if (picked && !pending) setPicked(false);
+  const uploading = picked && pending;
   return (
     <div>
       <FieldLabel>{label}</FieldLabel>
@@ -199,7 +203,7 @@ function ImagePicker({
           type="button"
           onClick={() => input.current?.click()}
           disabled={pending}
-          className="flex h-20 w-32 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-wash/70 text-muted transition-colors hover:bg-wash"
+          className="relative flex h-20 w-32 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-wash/70 text-muted transition-colors hover:bg-wash"
           aria-label={`${label} ${src ? "바꾸기" : "올리기"}`}
         >
           {src ? (
@@ -208,10 +212,15 @@ function ImagePicker({
           ) : (
             <ImagePlus aria-hidden className="size-5" />
           )}
+          {uploading && (
+            <span className="absolute inset-0 flex items-center justify-center bg-paper/60">
+              <Spinner className="size-5" />
+            </span>
+          )}
         </button>
         <div className="flex flex-col gap-1.5">
           <Button size="sm" disabled={pending} onClick={() => input.current?.click()}>
-            {src ? "바꾸기" : "올리기"}
+            {uploading ? "올리는 중…" : src ? "바꾸기" : "올리기"}
           </Button>
           {src && (
             <Button size="sm" variant="subtle" disabled={pending} onClick={onRemove}>
@@ -227,7 +236,9 @@ function ImagePicker({
           onChange={(e) => {
             const f = e.target.files?.[0];
             e.target.value = "";
-            if (f) onPick(f);
+            if (!f) return;
+            setPicked(true);
+            onPick(f);
           }}
         />
       </div>

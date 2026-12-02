@@ -2,6 +2,7 @@
 
 import { startTransition, useActionState, useState, useTransition } from "react";
 import Link from "next/link";
+import { Spinner } from "@/app/components/spinner";
 import { Button } from "@/app/components/button";
 import { ConfirmDialog } from "@/app/components/confirm-dialog";
 import { EmptyState } from "@/app/components/empty-state";
@@ -81,10 +82,11 @@ function UploadForm({ spaceId }: { spaceId: number }) {
       }}
       className="flex flex-wrap items-end gap-6 box-soft p-5"
     >
-      <UploadFields key={state.ok} />
+      <UploadFields key={state.ok} pending={pending} />
       <div className="flex items-center gap-3">
         <FormError>{sizeError ?? state.error}</FormError>
-        <Button type="submit" variant="solid" disabled={pending}>
+        <Button type="submit" variant="solid" disabled={pending} aria-busy={pending}>
+          {pending && <Spinner />}
           {pending ? "올리는 중…" : "올리기"}
         </Button>
       </div>
@@ -92,12 +94,22 @@ function UploadForm({ spaceId }: { spaceId: number }) {
   );
 }
 
-function UploadFields() {
+function UploadFields({ pending }: { pending: boolean }) {
   const [fileName, setFileName] = useState<string | null>(null);
   return (
     <>
-      <label className="flex h-19 w-40 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-wash/70 px-3 text-center transition-colors hover:bg-wash">
+      <label
+        className={cx(
+          "relative flex h-19 w-40 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-wash/70 px-3 text-center transition-colors hover:bg-wash",
+          pending && "pointer-events-none",
+        )}
+      >
         <span className={`line-clamp-2 text-xs break-all ${fileName ? "text-ink" : "text-muted"}`}>{fileName ?? "+ PDF · txt"}</span>
+        {pending && (
+          <span className="absolute inset-0 flex items-center justify-center bg-paper/70">
+            <Spinner className="size-5" />
+          </span>
+        )}
         <input
           type="file"
           name="file"
@@ -139,7 +151,8 @@ function WriteForm({ spaceId }: { spaceId: number }) {
       </label>
       <div className="mt-4 flex items-center justify-end gap-3">
         <FormError>{state.error}</FormError>
-        <Button type="submit" variant="solid" disabled={pending}>
+        <Button type="submit" variant="solid" disabled={pending} aria-busy={pending}>
+          {pending && <Spinner />}
           {pending ? "올리는 중…" : "올리기"}
         </Button>
       </div>

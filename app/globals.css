@@ -218,6 +218,11 @@ input:not([type="checkbox"], [type="radio"]):active {
     opacity: 0.4;
     cursor: not-allowed;
   }
+  /* 올리는 중처럼 기다리는 버튼은 흐리게 하지 않는다. 안의 스피너가 잘 보여야 한다. */
+  .btn:disabled[aria-busy="true"] {
+    opacity: 1;
+    cursor: progress;
+  }
   .btn-solid {
     background: var(--color-ink);
     color: var(--color-paper);

@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, t
 import Link from "next/link";
 import { animate, stagger } from "animejs";
 import { useDropzone } from "react-dropzone";
+import { Spinner } from "@/app/components/spinner";
 import { Button } from "@/app/components/button";
 import { ConfirmDialog } from "@/app/components/confirm-dialog";
 import { EmptyState } from "@/app/components/empty-state";
@@ -419,6 +420,7 @@ function UploadForm({ spaceId, logs, tags, initialLogs }: { spaceId: number; log
       <div className="flex w-full items-center justify-end gap-3 sm:w-auto sm:self-end">
         <FormError>{error}</FormError>
         <Button type="submit" variant="solid" disabled={pending}>
+          {pending && <Spinner />}
           {pending ? (progress ? `올리는 중 ${progress}` : "올리는 중…") : "올리기"}
         </Button>
       </div>

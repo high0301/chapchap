@@ -1,7 +1,9 @@
 "use client";
 
 import { useActionState, useEffect, useState, useTransition } from "react";
+import { useFormStatus } from "react-dom";
 import { Avatar } from "@/app/components/avatar";
+import { Spinner } from "@/app/components/spinner";
 import { Button, ButtonLink } from "@/app/components/button";
 import { ConfirmDialog } from "@/app/components/confirm-dialog";
 import { FieldHint, FieldLabel, FormError, TextField } from "@/app/components/field";
@@ -70,6 +72,9 @@ function ImageField({
 }) {
   const [preview, setPreview] = useState<string | null>(null);
   const [remove, setRemove] = useState(false);
+  // 큰 이미지는 미리보기를 그리기까지(디코딩) 시간이 걸리고, 등록 중에도 이 칸은 그대로라 멈춘 것처럼 보인다.
+  const [decoding, setDecoding] = useState(false);
+  const { pending } = useFormStatus();
   useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
   const shown = preview ?? (remove ? null : current);
 
@@ -77,7 +82,7 @@ function ImageField({
     <div>
       <FieldLabel>{label}</FieldLabel>
       <label
-        className={`mt-2 flex cursor-pointer items-center justify-center overflow-hidden rounded-lg bg-wash/70 transition-colors hover:bg-wash ${
+        className={`relative mt-2 flex cursor-pointer items-center justify-center overflow-hidden rounded-lg bg-wash/70 transition-colors hover:bg-wash ${
           shape === "square" ? "size-28" : "h-64 w-44"
         }`}
       >
@@ -86,10 +91,17 @@ function ImageField({
           <img
             src={shown.startsWith("/api/") ? `${shown}&${name === "avatar" ? "s=256" : "w=480"}` : shown}
             alt=""
+            onLoad={() => setDecoding(false)}
+            onError={() => setDecoding(false)}
             className={`size-full ${shape === "square" ? "object-cover" : "object-contain"}`}
           />
         ) : (
           <span className="text-xs text-muted">+ 이미지</span>
+        )}
+        {(decoding || (pending && preview)) && (
+          <span className="absolute inset-0 flex items-center justify-center bg-paper/60">
+            <Spinner className="size-5" />
+          </span>
         )}
         <input
           type="file"
@@ -99,6 +111,7 @@ function ImageField({
           onChange={(e) => {
             const f = e.target.files?.[0];
             setPreview(f ? URL.createObjectURL(f) : null);
+            setDecoding(!!f);
             if (f) setRemove(false);
           }}
         />
@@ -232,6 +245,7 @@ export function CharacterEditor({
 
         <div className="flex items-center gap-3">
           <Button type="submit" variant="solid" disabled={pending}>
+            {pending && <Spinner />}
             {pending ? "저장 중…" : character ? "저장" : "등록"}
           </Button>
           <ButtonLink href={cancelHref} variant="subtle">

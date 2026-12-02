@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { BlockCard, blockImageUrl, cellStyle, type MainContent } from "@/app/(main)/home/block-card";
 import { Button } from "@/app/components/button";
+import { Spinner } from "@/app/components/spinner";
 import { FieldHint, FieldLabel } from "@/app/components/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -419,7 +420,7 @@ function BlockFields({
   block: HomeBlock;
   pending: boolean;
   onChange: (p: Partial<HomeBlock>) => void;
-  onUpload: (file: File) => void;
+  onUpload: (file: File) => Promise<void>;
 }) {
   const image = (block.type === "image" || block.type === "imageText") && (
     <ImageField src={blockImageUrl(block)} pending={pending} onPick={onUpload} />
@@ -538,15 +539,17 @@ function BlockFields({
   }
 }
 
-function ImageField({ src, pending, onPick }: { src: string | null; pending: boolean; onPick: (f: File) => void }) {
+function ImageField({ src, pending, onPick }: { src: string | null; pending: boolean; onPick: (f: File) => Promise<void> }) {
   const input = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const busy = pending || uploading;
   return (
     <div className="flex items-center gap-3">
       <button
         type="button"
         onClick={() => input.current?.click()}
-        disabled={pending}
-        className="flex h-20 w-32 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-wash/70 text-muted transition-colors hover:bg-wash"
+        disabled={busy}
+        className="relative flex h-20 w-32 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-wash/70 text-muted transition-colors hover:bg-wash"
         aria-label={src ? "카드 이미지 바꾸기" : "카드 이미지 올리기"}
       >
         {src ? (
@@ -555,9 +558,14 @@ function ImageField({ src, pending, onPick }: { src: string | null; pending: boo
         ) : (
           <ImagePlus aria-hidden className="size-5" />
         )}
+        {uploading && (
+          <span className="absolute inset-0 flex items-center justify-center bg-paper/60">
+            <Spinner className="size-5" />
+          </span>
+        )}
       </button>
-      <Button size="sm" disabled={pending} onClick={() => input.current?.click()}>
-        {src ? "이미지 바꾸기" : "이미지 올리기"}
+      <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>
+        {uploading ? "올리는 중…" : src ? "이미지 바꾸기" : "이미지 올리기"}
       </Button>
       <input
         ref={input}
@@ -567,7 +575,9 @@ function ImageField({ src, pending, onPick }: { src: string | null; pending: boo
         onChange={(e) => {
           const f = e.target.files?.[0];
           e.target.value = "";
-          if (f) onPick(f);
+          if (!f) return;
+          setUploading(true);
+          void onPick(f).finally(() => setUploading(false));
         }}
       />
     </div>

@@ -2,6 +2,7 @@
 
 import { useActionState, useState, useTransition } from "react";
 import { AutoTextarea } from "@/app/components/auto-textarea";
+import { Spinner } from "@/app/components/spinner";
 import { Button, ButtonLink } from "@/app/components/button";
 import { FieldLabel, FormError } from "@/app/components/field";
 import { cx } from "@/lib/cx";
@@ -586,7 +587,12 @@ function ValueEditor({
               full && "pointer-events-none opacity-40",
             )}
           >
-            {uploading > 0 ? `올리는 중… ${uploading}장` : full ? `${WORLD_IMAGES_PER_FIELD}장까지` : "+ 이미지 고르기"}
+            {uploading > 0 ? (
+              <span className="flex items-center gap-1.5">
+                <Spinner />
+                올리는 중… {uploading}장
+              </span>
+            ) : full ? `${WORLD_IMAGES_PER_FIELD}장까지` : "+ 이미지 고르기"}
             <input
               type="file"
               accept="image/png,image/jpeg,image/webp,image/gif"

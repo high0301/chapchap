@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { animate } from "animejs";
-import { ChevronDown, Expand, Pencil, Plus } from "lucide-react";
+import { ChevronDown, ChevronUp, Expand, Move, Pencil, Plus } from "lucide-react";
 import { Avatar } from "@/app/components/avatar";
-import { ButtonLink } from "@/app/components/button";
+import { Button, ButtonLink } from "@/app/components/button";
 import { PORTRAIT_WIDTHS, type CharacterProfile } from "@/lib/types";
-import { saveProfileSides } from "./actions";
+import { savePortraitOffset, saveProfileSides } from "./actions";
 import { EmojiText } from "@/app/components/emoji-text";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -15,6 +15,7 @@ import { useReadOnly } from "@/app/components/read-only";
 
 type Side = "l" | "r";
 type Pair = [number | null, number | null];
+type Offset = { x: number; y: number };
 type Props = {
   /** 이 프로필 게시판 (배포용: 좌/우 조합을 게시판마다 기억한다) */
   spaceId: number;
@@ -51,7 +52,18 @@ export function ProfileStage({ spaceId, profiles, meId, initial, saved }: Props)
     });
   }, [pair, spaceId, readOnly]);
 
-  const byId = (id: number | null) => (id === null ? null : (profiles.find((p) => p.id === id) ?? null));
+  // 이 화면에서 옮긴 이미지 위치. 다른 캐릭터를 골랐다 돌아와도 옮긴 자리에 서도록 서버 값 위에 덮는다.
+  const [moved, setMoved] = useState<Record<number, Offset>>({});
+  const byId = (id: number | null) => {
+    const p = id === null ? undefined : profiles.find((p) => p.id === id);
+    if (!p) return null;
+    const m = moved[p.id];
+    return m ? { ...p, portraitX: m.x, portraitY: m.y } : p;
+  };
+  const move = (id: number, o: Offset) => {
+    setMoved((prev) => ({ ...prev, [id]: o }));
+    savePortraitOffset(id, o.x, o.y).catch(() => {});
+  };
   const set = (side: Side) => (id: number | null) =>
     setPair(([l, r]) => (side === "l" ? [id, r] : [l, id]));
 
@@ -65,6 +77,7 @@ export function ProfileStage({ spaceId, profiles, meId, initial, saved }: Props)
         profiles={profiles}
         meId={meId}
         onSelect={set("l")}
+        onMove={move}
       />
       <Slot
         side="r"
@@ -74,6 +87,7 @@ export function ProfileStage({ spaceId, profiles, meId, initial, saved }: Props)
         profiles={profiles}
         meId={meId}
         onSelect={set("r")}
+        onMove={move}
       />
     </div>
   );
@@ -87,6 +101,7 @@ function Slot({
   profiles,
   meId,
   onSelect,
+  onMove,
 }: {
   spaceId: number;
   side: Side;
@@ -95,6 +110,7 @@ function Slot({
   profiles: CharacterProfile[];
   meId: number;
   onSelect: (id: number | null) => void;
+  onMove: (id: number, o: Offset) => void;
 }) {
   const left = side === "l";
   const stageRef = useRef<HTMLDivElement>(null);
@@ -102,6 +118,11 @@ function Slot({
   const readOnly = useReadOnly();
   const [open, setOpen] = useState<"viewer" | "sheet" | null>(null);
   const keep = `${otherId !== null ? `&keep=${otherId}` : ""}&space=${spaceId}`;
+  // 데스크톱에서 프로필 박스를 접어 이미지를 가리지 않게 한다. (모바일은 원래 접혀 있다)
+  const [folded, setFolded] = useState(false);
+  // 이미지 위치 편집 중이면 옮기는 중인 위치. 편집 → 끌어 옮기기 → 확정 순서로만 바뀐다.
+  const [draft, setDraft] = useState<Offset | null>(null);
+  const canMove = !readOnly && character?.ownerId === meId && !!character?.portraitUrl;
 
   // 캐릭터가 바뀌면 이미지는 가운데 쪽에서, 프로필 박스는 아래에서 살짝 들어온다.
   useLayoutEffect(() => {
@@ -127,6 +148,7 @@ function Slot({
   if (shownId !== character?.id) {
     setShownId(character?.id);
     setOpen(null);
+    setDraft(null);
   }
 
   // 소유자별로 묶은 선택지
@@ -185,15 +207,46 @@ function Slot({
       <div ref={stageRef} className="@container relative min-h-0 flex-1 overflow-hidden">
         {character ? (
           <>
-            <Figure character={character} left={left} onOpen={onFigure} />
-            <ProfileBox
+            <Figure
               character={character}
-              mine={character.ownerId === meId}
-              keep={keep}
-              side={side}
-              className={`absolute top-[8%] max-h-[78%] w-[min(340px,52%)] max-md:hidden ${left ? "left-[6%]" : "right-[6%]"}`}
+              left={left}
+              offset={draft ?? { x: character.portraitX, y: character.portraitY }}
+              onOpen={onFigure}
+              onDrag={draft ? setDraft : undefined}
             />
-            <ProfileTab character={character} left={left} onOpen={() => setOpen("sheet")} />
+            {draft ? (
+              <PositionBar
+                onReset={() => setDraft({ x: 0, y: 0 })}
+                onCancel={() => setDraft(null)}
+                onDone={() => {
+                  onMove(character.id, draft);
+                  setDraft(null);
+                }}
+              />
+            ) : folded ? (
+              <ProfileTab
+                character={character}
+                onOpen={() => setFolded(false)}
+                className={`top-[8%] max-md:hidden ${left ? "left-[6%]" : "right-[6%]"}`}
+              />
+            ) : (
+              <ProfileBox
+                character={character}
+                mine={character.ownerId === meId}
+                keep={keep}
+                side={side}
+                className={`absolute top-[8%] max-h-[78%] w-[min(340px,52%)] max-md:hidden ${left ? "left-[6%]" : "right-[6%]"}`}
+                onFold={() => setFolded(true)}
+                onEditPosition={canMove ? () => setDraft({ x: character.portraitX, y: character.portraitY }) : undefined}
+              />
+            )}
+            {!draft && (
+              <ProfileTab
+                character={character}
+                onOpen={() => setOpen("sheet")}
+                className={`bottom-3 md:hidden ${left ? "left-3" : "right-3"}`}
+              />
+            )}
           </>
         ) : (
           <div className="absolute inset-0 flex items-center justify-center p-4 md:p-10">
@@ -224,6 +277,14 @@ function Slot({
             side={side}
             className="max-h-[78dvh] w-full bg-paper/85"
             onOriginal={character.portraitUrl ? () => setOpen("viewer") : undefined}
+            onEditPosition={
+              canMove
+                ? () => {
+                    setOpen(null);
+                    setDraft({ x: character.portraitX, y: character.portraitY });
+                  }
+                : undefined
+            }
           />
         </ProfileSheet>
       )}
@@ -237,9 +298,45 @@ function Slot({
  * 두 이미지는 언제나 칸 높이에 똑같이 맞춰 비율 차이 없이 나란히 선다.
  * 칸보다 넓은 그림도 줄이지 않고 바깥쪽이 잘린다 (태블릿 세로처럼 칸이 좁을 때 한쪽만 작아지지 않도록).
  * 데스크톱·태블릿은 높이를 칸 너비의 2.2배까지로 묶어, 좁고 긴 칸에서 그림이 지나치게 커지지 않게 한다.
+ * 위치 편집 중(onDrag)에는 이미지를 끌어 옮긴다. 위치는 이미지 크기에 대한 % 라 화면이 달라도 같은 자리에 선다.
  */
-function Figure({ character, left, onOpen }: { character: CharacterProfile; left: boolean; onOpen: () => void }) {
+function Figure({
+  character,
+  left,
+  offset,
+  onOpen,
+  onDrag,
+}: {
+  character: CharacterProfile;
+  left: boolean;
+  offset: Offset;
+  onOpen: () => void;
+  onDrag?: (o: Offset) => void;
+}) {
   const url = character.portraitUrl;
+  // 끌기 시작점
+  const drag = useRef<{ px: number; py: number; w: number; h: number; from: Offset }>(null);
+
+  const dragHandlers = onDrag && {
+    onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
+      if (e.button !== 0) return;
+      const r = e.currentTarget.getBoundingClientRect();
+      drag.current = { px: e.clientX, py: e.clientY, w: r.width, h: r.height, from: offset };
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    onPointerMove: (e: PointerEvent<HTMLButtonElement>) => {
+      const d = drag.current;
+      if (!d) return;
+      const clamp = (v: number) => Math.round(Math.max(-100, Math.min(100, v)) * 10) / 10;
+      onDrag({
+        x: clamp(d.from.x + ((e.clientX - d.px) / d.w) * 100),
+        y: clamp(d.from.y + ((e.clientY - d.py) / d.h) * 100),
+      });
+    },
+    onPointerUp: () => (drag.current = null),
+    onPointerCancel: () => (drag.current = null),
+  };
+
   return (
     <div
       data-figure
@@ -251,9 +348,13 @@ function Figure({ character, left, onOpen }: { character: CharacterProfile; left
         // 이미지가 그려진 폭만큼만 감싸서, 블러가 빈 여백이 아니라 그림의 가름선 쪽 끝에 걸리게 한다.
         <button
           type="button"
-          onClick={onOpen}
-          aria-label={`${character.name} 프로필 보기`}
-          className="pointer-events-auto relative h-full shrink-0 cursor-pointer focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-ink"
+          onClick={onDrag ? undefined : onOpen}
+          {...dragHandlers}
+          aria-label={onDrag ? `${character.name} 이미지 위치 옮기기` : `${character.name} 프로필 보기`}
+          style={{ transform: `translate(${offset.x}%, ${offset.y}%)` }}
+          className={`pointer-events-auto relative h-full shrink-0 focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-ink ${
+            onDrag ? "cursor-grab touch-none outline-1 outline-offset-2 outline-ink/40 outline-dashed active:cursor-grabbing" : "cursor-pointer"
+          }`}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -285,15 +386,43 @@ function Figure({ character, left, onOpen }: { character: CharacterProfile; left
   );
 }
 
-/** 모바일: 이미지 바깥쪽 아래 모서리에 놓여 프로필 카드가 있음을 알리는 작은 박스 */
-function ProfileTab({ character, left, onOpen }: { character: CharacterProfile; left: boolean; onOpen: () => void }) {
+/** 이미지 위치 편집 중에 칸 아래에 뜨는 버튼들. 확정해야 저장된다. */
+function PositionBar({ onReset, onCancel, onDone }: { onReset: () => void; onCancel: () => void; onDone: () => void }) {
+  return (
+    <div className="box-pop absolute inset-x-3 bottom-3 z-30 flex flex-wrap items-center justify-center gap-2 rounded-xl bg-paper/85 px-3 py-2 backdrop-blur-md md:inset-x-auto md:left-1/2 md:-translate-x-1/2">
+      <p className="w-full text-center text-xs text-ink-soft md:w-auto">이미지를 끌어 위치를 옮기세요</p>
+      <Button size="sm" variant="subtle" onClick={onReset}>
+        초기화
+      </Button>
+      <Button size="sm" variant="subtle" onClick={onCancel}>
+        취소
+      </Button>
+      <Button size="sm" variant="solid" onClick={onDone}>
+        확정
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * 프로필 카드가 있음을 알리는 작은 박스.
+ * 모바일은 이미지 바깥쪽 아래 모서리에서 시트를 열고, 데스크톱은 접어 둔 프로필 박스 자리에서 박스를 다시 편다.
+ */
+function ProfileTab({
+  character,
+  onOpen,
+  className,
+}: {
+  character: CharacterProfile;
+  onOpen: () => void;
+  /** 위치·보이는 화면 */
+  className: string;
+}) {
   return (
     <button
       type="button"
       onClick={onOpen}
-      className={`absolute bottom-3 z-10 flex max-w-[calc(100%-1.5rem)] items-center gap-2 box-pop rounded-full bg-paper/85 py-1 pr-3.5 pl-1 text-left backdrop-blur-md transition-colors active:bg-wash md:hidden ${
-        left ? "left-3" : "right-3"
-      }`}
+      className={`absolute z-10 flex max-w-[calc(100%-1.5rem)] items-center gap-2 box-pop rounded-full bg-paper/85 py-1 pr-3.5 pl-1 text-left backdrop-blur-md transition-colors hover:bg-wash active:bg-wash ${className}`}
     >
       <Avatar character={character} size={28} className="rounded-full" />
       <span className="min-w-0">
@@ -362,6 +491,8 @@ function ProfileBox({
   side,
   className,
   onOriginal,
+  onFold,
+  onEditPosition,
 }: {
   character: CharacterProfile;
   mine: boolean;
@@ -370,6 +501,10 @@ function ProfileBox({
   className: string;
   /** 모바일 시트에서 원본 이미지 보기 */
   onOriginal?: () => void;
+  /** 데스크톱에서 박스 접기 */
+  onFold?: () => void;
+  /** 전신 이미지 위치 편집 시작 (내 캐릭터) */
+  onEditPosition?: () => void;
 }) {
   const meta = [
     ["나이", character.age],
@@ -383,7 +518,18 @@ function ProfileBox({
       className={`box-pop z-10 flex flex-col overflow-hidden rounded-xl bg-paper/60 backdrop-blur-md ${className}`}
     >
       {/* 배포용: 머리(주인 칩 + 이름) · 나이/성별/키 칸 · 서술 · 아래쪽 알약 버튼 */}
-      <header className="px-5 pt-5 pb-3">
+      <header className="relative px-5 pt-5 pb-3">
+        {onFold && (
+          <button
+            type="button"
+            onClick={onFold}
+            aria-label="프로필 접기"
+            title="접기"
+            className="absolute top-3.5 right-3.5 flex size-7 items-center justify-center rounded-full text-muted transition-colors hover:bg-wash hover:text-ink"
+          >
+            <ChevronUp aria-hidden className="size-4" />
+          </button>
+        )}
         <span className="inline-block rounded-full bg-wash px-2 py-0.5 text-[10.5px] text-ink-soft">{character.ownerName}</span>
         <h2 className="mt-2 text-[24px] leading-tight font-semibold tracking-tight break-keep">{character.name}</h2>
       </header>
@@ -407,6 +553,16 @@ function ProfileBox({
 
       {(mine || onOriginal) && (
         <footer className="flex justify-end gap-2 px-4 pt-1 pb-4">
+          {onEditPosition && (
+            <button
+              type="button"
+              onClick={onEditPosition}
+              className="flex h-8 items-center gap-1.5 rounded-full bg-wash px-3 text-xs text-ink-soft transition-colors hover:bg-line-soft hover:text-ink"
+            >
+              <Move aria-hidden className="size-3.5" />
+              위치
+            </button>
+          )}
           {onOriginal && (
             <button
               type="button"

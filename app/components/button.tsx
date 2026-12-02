@@ -30,7 +30,13 @@ const SIZES = { sm: "sm", md: "default", lg: "lg" } as const;
 
 export function buttonClass({ variant = "outline", size = "lg", className }: Style = {}) {
   const v = VARIANTS[variant];
-  return cn(buttonVariants({ variant: v.variant, size: SIZES[size] }), "rounded-[var(--theme-radius-btn)]", v.extra, className);
+  // 올리는 중처럼 기다리는 버튼(aria-busy)은 흐리게 하지 않는다. 안의 스피너가 잘 보여야 한다.
+  return cn(
+    buttonVariants({ variant: v.variant, size: SIZES[size] }),
+    "rounded-[var(--theme-radius-btn)] aria-busy:disabled:opacity-100",
+    v.extra,
+    className,
+  );
 }
 
 export function Button({ variant, size, className, type = "button", ...props }: Style & ButtonHTMLAttributes<HTMLButtonElement>) {
