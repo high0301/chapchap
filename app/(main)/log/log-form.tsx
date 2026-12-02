@@ -1,0 +1,192 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import Link from "next/link";
+import { Avatar } from "@/app/components/avatar";
+import { Button, ButtonLink } from "@/app/components/button";
+import { FieldLabel, FormError, TextField } from "@/app/components/field";
+import type { CharacterWithOwner, GalleryLogRef, LogCategory, StandingSide } from "@/lib/types";
+import { LogPicker } from "../gallery/log-picker";
+import { TagPicker } from "../gallery/tag-picker";
+import type { LogFormState } from "./actions";
+
+type Props = {
+  action: (prev: LogFormState, form: FormData) => Promise<LogFormState>;
+  characters: CharacterWithOwner[];
+  /** 앞 로그로 고를 수 있는 로그 (수정 중인 로그는 뺀 것) */
+  logs: GalleryLogRef[];
+  categories: LogCategory[];
+  myUserId: number;
+  initial: {
+    logDate: string;
+    title: string | null;
+    characterIds: number[];
+    /** 캐릭터별 스탠딩 위치. 없는 캐릭터는 내 것 오른쪽, 상대 것 왼쪽으로 시작한다. */
+    sides?: Record<number, StandingSide | null>;
+    category?: string | null;
+    prevLogId?: number | null;
+  };
+  submitLabel: string;
+  cancelHref: string;
+};
+
+export function LogForm({ action, characters, logs, categories, myUserId, initial, submitLabel, cancelHref }: Props) {
+  const [state, formAction, pending] = useActionState(action, {});
+  const [selected, setSelected] = useState(() => new Set(initial.characterIds));
+  const [category, setCategory] = useState(initial.category ?? null);
+  const [prevLogId, setPrevLogId] = useState(initial.prevLogId ?? null);
+  const [sides, setSides] = useState<Record<number, StandingSide>>(() =>
+    Object.fromEntries(
+      characters.map((c) => [c.id, initial.sides?.[c.id] ?? (c.ownerId === myUserId ? "right" : "left")]),
+    ),
+  );
+
+  const toggle = (id: number, on: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  // 한 캐릭터의 위치를 고르면 다른 사람의 캐릭터는 모두 반대쪽으로 맞춘다.
+  const chooseSide = (target: CharacterWithOwner, side: StandingSide) => {
+    const other: StandingSide = side === "left" ? "right" : "left";
+    setSides((prev) => {
+      const next = { ...prev, [target.id]: side };
+      for (const c of characters) if (c.ownerId !== target.ownerId) next[c.id] = other;
+      return next;
+    });
+  };
+
+  // 소유자별로 묶어서 보여준다 (내 캐릭터 먼저).
+  const groups = new Map<number, { ownerName: string; items: CharacterWithOwner[] }>();
+  for (const c of [...characters].sort((a, b) => Number(b.ownerId === myUserId) - Number(a.ownerId === myUserId))) {
+    const g = groups.get(c.ownerId) ?? { ownerName: c.ownerName, items: [] };
+    g.items.push(c);
+    groups.set(c.ownerId, g);
+  }
+
+  return (
+    <form action={formAction} className="flex max-w-xl flex-col gap-10">
+      <div className="grid gap-8 sm:grid-cols-[180px_1fr]">
+        <TextField label="Date" className="tabular-nums" type="date" name="logDate" defaultValue={initial.logDate} required />
+        <TextField label="Title (선택)" name="title" maxLength={100} defaultValue={initial.title ?? ""} placeholder="제목 없음" />
+      </div>
+
+      <fieldset>
+        <legend className="mb-1">
+          <FieldLabel>Characters</FieldLabel>
+        </legend>
+        <p className="mb-4 text-xs text-muted">이 로그에서 대사를 쓸 캐릭터를 고르세요. 각자 자기 캐릭터로만 쓸 수 있습니다. 고른 캐릭터 옆 L / R 은 스탠딩이 뜨는 위치입니다.</p>
+        {characters.length === 0 ? (
+          <p className="rounded-lg bg-wash/70 px-4 py-6 text-center text-sm text-muted">
+            등록된 캐릭터가 없습니다.{" "}
+            <Link href="/characters" className="text-ink underline underline-offset-4">
+              캐릭터 등록
+            </Link>
+          </p>
+        ) : (
+          <div className="flex flex-col gap-5">
+            {[...groups].map(([ownerId, g]) => (
+              <div key={ownerId}>
+                <p className="mb-2 text-xs text-ink-soft">{ownerId === myUserId ? `${g.ownerName} (나)` : g.ownerName}</p>
+                <div className="flex flex-wrap gap-2">
+                  {g.items.map((c) => {
+                    const on = selected.has(c.id);
+                    return (
+                      <div key={c.id} className="flex items-stretch overflow-hidden rounded-full bg-wash">
+                        <label className="flex cursor-pointer items-center gap-2 rounded-full py-1.5 pr-3 pl-1.5 text-sm transition-colors hover:bg-line-soft has-checked:bg-ink has-checked:text-paper">
+                          <input
+                            type="checkbox"
+                            name="characters"
+                            value={c.id}
+                            checked={on}
+                            onChange={(e) => toggle(c.id, e.target.checked)}
+                            className="sr-only"
+                          />
+                          <Avatar character={c} size={24} />
+                          {c.name}
+                        </label>
+                        {on && (
+                          <SidePicker name={c.name} value={sides[c.id]} onChange={(side) => chooseSide(c, side)} />
+                        )}
+                        {on && <input type="hidden" name={`side_${c.id}`} value={sides[c.id]} />}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </fieldset>
+
+      <div>
+        <FieldLabel>Category</FieldLabel>
+        <p className="mt-1 text-xs text-muted">하나만 고를 수 있습니다. 새 이름을 쓰고 Enter 를 누르면 카테고리가 만들어집니다.</p>
+        {category !== null && <input type="hidden" name="category" value={category} />}
+        {/* 하나만 고른다: 다른 것을 누르거나 새로 만들면 바꾸고, 고른 것을 다시 누르면 뺀다. */}
+        <TagPicker
+          tags={categories}
+          selected={category === null ? [] : [category]}
+          onChange={(names) => setCategory(names.at(-1) ?? null)}
+          prefix=""
+        />
+      </div>
+
+      <div>
+        <FieldLabel>Previous Log</FieldLabel>
+        <p className="mt-1 text-xs text-muted">이 로그 바로 앞에 오는 로그를 고르면 둘이 순서대로 이어집니다. 한 로그 뒤에는 하나만 이어집니다.</p>
+        {prevLogId !== null && <input type="hidden" name="prevLogId" value={prevLogId} />}
+        {/* 하나만 고른다: 다른 로그를 누르면 바꾸고, 고른 로그를 다시 누르면 뺀다. */}
+        <LogPicker
+          logs={logs}
+          selected={prevLogId === null ? [] : [prevLogId]}
+          onChange={(ids) => setPrevLogId(ids.at(-1) ?? null)}
+        />
+      </div>
+
+      <div className="flex items-center gap-3">
+        <Button type="submit" variant="solid" disabled={pending}>
+          {pending ? "저장 중…" : submitLabel}
+        </Button>
+        <ButtonLink href={cancelHref} variant="subtle">
+          취소
+        </ButtonLink>
+        <FormError>{state.error}</FormError>
+      </div>
+    </form>
+  );
+}
+
+/** 스탠딩 위치 L / R. 캐릭터 칩 오른쪽에 붙는다. */
+function SidePicker({
+  name,
+  value,
+  onChange,
+}: {
+  name: string;
+  value: StandingSide;
+  onChange: (side: StandingSide) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label={`${name} 스탠딩 위치`} className="flex pr-1">
+      {(["left", "right"] as const).map((side) => (
+        <button
+          key={side}
+          type="button"
+          role="radio"
+          aria-checked={value === side}
+          aria-label={side === "left" ? "왼쪽" : "오른쪽"}
+          onClick={() => onChange(side)}
+          className={`my-1 w-7 rounded-full text-[11px] font-semibold transition-colors ${
+            value === side ? "bg-ink text-paper" : "text-muted hover:bg-line-soft hover:text-ink"
+          }`}
+        >
+          {side === "left" ? "L" : "R"}
+        </button>
+      ))}
+    </div>
+  );
+}

@@ -1,0 +1,96 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { canView, requireViewer } from "@/lib/auth";
+import { requireItemAccess } from "@/lib/spaces";
+import { getLog, listBookmarkedPosts, listCharacterImages, listLogGallery, listPosts, maxRev } from "@/lib/data";
+import { parseIdParam } from "@/lib/params";
+import { Room } from "./room";
+import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
+import { MemberOnly } from "@/app/components/member-only";
+import { ReadOnlyProvider } from "@/app/components/read-only";
+
+export default function LogDetailPage({ params }: PageProps<"/log/[id]">) {
+  return (
+    <Suspense fallback={<RoomSkeleton />}>
+      <RoomLoader params={params} />
+    </Suspense>
+  );
+}
+
+async function RoomLoader({ params }: { params: Promise<{ id: string }> }) {
+  const viewer = await requireViewer("log");
+  const id = parseIdParam((await params).id);
+  await requireItemAccess(viewer, "log", id);
+  const log = await getLog(id);
+  if (!log) notFound();
+
+  // rev 를 글 목록보다 "먼저" 읽는다. 그 사이에 올라온 글은 목록에 있든 없든
+  // rev 가 더 크므로 클라이언트의 첫 재동기화에서 반드시 받아진다.
+  const rev = await maxRev(id);
+  // 방문자는 가진 캐릭터가 없다. (글쓰기 칸도 보이지 않는다)
+  const mine = viewer.kind === "member" ? log.characters.filter((c) => c.ownerId === viewer.user.id) : [];
+  const [{ posts, hasMore }, bookmarks, images, gallery] = await Promise.all([
+    listPosts(id),
+    listBookmarkedPosts(id),
+    listCharacterImages(mine.map((c) => c.id)),
+    listLogGallery(id, !viewer.showBlurred),
+  ]);
+
+  return (
+    <ResetOnNavigate>
+      <ReadOnlyProvider value={viewer.readOnly}>
+        <Room
+          log={log}
+          me={{ id: viewer.actorId }}
+          myCharacters={mine.map(({ id, name, avatarUrl }) => ({ id, name, avatarUrl, images: images.get(id) ?? [] }))}
+          initialPosts={posts}
+          initialRev={rev}
+          initialHasMore={hasMore}
+          initialBookmarks={bookmarks}
+          gallery={gallery}
+          canViewGallery={canView(viewer, "gallery")}
+        />
+      </ReadOnlyProvider>
+    </ResetOnNavigate>
+  );
+}
+
+// 헤더와 글쓰기 칸을 실제 Room 과 같은 틀로 잡아 둬서, 다 불러와도 위아래 선이 움직이지 않는다.
+function RoomSkeleton() {
+  return (
+    <div className="flex flex-1 flex-col">
+      <div className="box-soft mx-3 mt-3 flex h-14 items-center rounded-xl bg-paper/90 px-2 md:mx-6 md:mt-4">
+        <Link
+          href="/log"
+          className="flex size-9 items-center justify-center rounded-full text-muted hover:bg-wash hover:text-ink"
+          aria-label="로그 목록"
+        >
+          ←
+        </Link>
+      </div>
+      <div className="flex-1" />
+      {/* 방문자에게는 글쓰기 칸이 없으므로 그 자리도 잡지 않는다. */}
+      <Suspense fallback={<ComposerSkeleton />}>
+        <MemberOnly>
+          <ComposerSkeleton />
+        </MemberOnly>
+      </Suspense>
+    </div>
+  );
+}
+
+function ComposerSkeleton() {
+  return (
+    <div className="shrink-0 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6 md:pb-4">
+      <div className="box-pop mx-auto flex max-w-[52rem] items-end gap-3 rounded-2xl bg-paper/95 p-3">
+        <div className="size-14 shrink-0 box-soft" />
+        <div className="min-w-0 flex-1">
+          {/* 주사위 줄 + 입력칸 */}
+          <div className="mb-2 h-6" />
+          <div className="h-28 rounded-xl bg-wash/70" />
+        </div>
+      </div>
+    </div>
+  );
+}

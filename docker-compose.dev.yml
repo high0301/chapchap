@@ -1,0 +1,15 @@
+# 로컬 개발용 DB 만 띄운다: docker compose -f docker-compose.dev.yml up -d
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: hte
+      POSTGRES_PASSWORD: hte_dev_password
+      POSTGRES_DB: hte
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - dev-db:/var/lib/postgresql/data
+
+volumes:
+  dev-db:

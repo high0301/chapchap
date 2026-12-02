@@ -1,0 +1,518 @@
+// 서버와 클라이언트가 공유하는 직렬화 가능한 타입
+import type { ChatFormat, ChatSpeaker } from "./chat-parse";
+
+export type CharacterRef = {
+  id: number;
+  name: string;
+  avatarUrl: string | null;
+};
+
+/** 캐릭터의 추가 이미지. standing = 로그 옆 전신, profile = 대화 옆 프로필 사진 */
+export type CharacterImageKind = "standing" | "profile";
+export type CharacterImage = { id: number; kind: CharacterImageKind; keyword: string };
+export const CHARACTER_IMAGE_KEYWORD_MAX = 20;
+export const CHARACTER_IMAGES_MAX = 40;
+
+export function characterImageUrl(id: number) {
+  return `/api/characters/images/${id}`;
+}
+
+/** 작성 칸에서 고를 수 있는 내 캐릭터 (+ 표정 이미지 키워드) */
+export type ComposerCharacter = CharacterRef & { images: CharacterImage[] };
+
+/** 로그 화면에서 스탠딩이 서는 쪽 */
+export type StandingSide = "left" | "right";
+
+export type CharacterWithOwner = CharacterRef & {
+  ownerId: number;
+  ownerName: string;
+};
+
+export type CharacterProfile = CharacterWithOwner & {
+  /** 로그 대화에 보일 이름. null 이면 name(풀네임) */
+  shortName: string | null;
+  age: string | null;
+  gender: string | null;
+  height: string | null;
+  appearance: string | null;
+  description: string | null;
+  portraitUrl: string | null;
+};
+
+export const PROFILE_LIMITS = { name: 40, shortName: 40, age: 40, gender: 40, height: 40, appearance: 2000, description: 10000 } as const;
+
+export type PostKind = "character" | "narration";
+
+// TRPG 표준 다면체 주사위 세트 (d100 = 퍼센타일)
+export const DICE_SIDES = [4, 6, 8, 10, 12, 20, 100] as const;
+export type DieSides = (typeof DICE_SIDES)[number];
+/** 한 글에 굴릴 수 있는 주사위 개수 상한 */
+export const DICE_MAX_COUNT = 20;
+
+export type DiceResult = {
+  notation: string;
+  groups: { sides: DieSides; rolls: number[] }[];
+  total: number;
+};
+
+export type Post = {
+  id: number;
+  logId: number;
+  kind: PostKind;
+  body: string;
+  rev: number;
+  authorId: number;
+  createdAt: string;
+  editedAt: string | null;
+  deleted: boolean;
+  character: CharacterRef | null;
+  dice: DiceResult | null;
+  bookmark: Bookmark | null;
+  /** 이 글에서 고른 스탠딩 이미지 id (없으면 null). 프로필 이미지는 character.avatarUrl 에 이미 반영돼 있다. */
+  standingImageId: number | null;
+};
+
+export type BookmarkNote = {
+  id: number;
+  authorId: number | null;
+  authorName: string | null;
+  body: string;
+  createdAt: string;
+  reactions: Reaction[];
+};
+
+export type Bookmark = {
+  createdBy: number | null;
+  createdByName: string | null;
+  createdAt: string;
+  notes: BookmarkNote[];
+};
+
+export const BOOKMARK_NOTE_MAX_LENGTH = 1000;
+
+export type LogSummary = {
+  id: number;
+  title: string | null;
+  logDate: string;
+  postCount: number;
+  lastPostAt: string | null;
+};
+
+export const POST_MAX_LENGTH = 20000;
+
+// 아바타는 이 픽셀 크기로만 서버에서 줄여 준다 (1x/2x/3x 표시용).
+// 클라이언트가 임의 크기를 요청해 서버 CPU 를 쓰지 못하게 목록으로 고정한다.
+export const AVATAR_SIZES = [48, 96, 144, 192, 256] as const;
+
+// 전신 이미지는 너비 기준으로 이 크기들만 만든다 (srcset 용).
+export const PORTRAIT_WIDTHS = [480, 800, 1200] as const;
+
+// ---------- 갤러리 ----------
+
+// 갤러리 이미지는 너비 기준으로 이 크기들만 만든다 (섬네일 / 목록 / 크게 보기).
+export const GALLERY_WIDTHS = [160, 480, 1600] as const;
+export const GALLERY_CAPTION_MAX = 200;
+
+/** 이미지 한 장(gallery_photos)의 주소 */
+export function galleryImageUrl(photoId: number, width?: (typeof GALLERY_WIDTHS)[number]) {
+  return width ? `/api/gallery/${photoId}?w=${width}` : `/api/gallery/${photoId}`;
+}
+
+/** 갤러리 이미지 한 장의 업로드 용량 제한 (클라이언트 드롭 검사와 서버가 같이 쓴다) */
+export const GALLERY_MAX_MB = 10;
+
+/** 게시물 하나에 담을 수 있는 이미지 수 */
+export const GALLERY_PHOTOS_MAX = 20;
+
+export const GALLERY_TAG_MAX = 20;
+
+/** 태그 이름 정리: 공백을 한 칸으로, 앞의 # 은 뗀다. 서버와 입력칸이 같은 규칙을 쓴다. */
+export function normalizeTag(raw: string) {
+  return raw.replace(/\s+/g, " ").trim().replace(/^#+\s*/, "");
+}
+
+export type GalleryLogRef = { id: number; title: string | null; logDate: string };
+
+export type GalleryTag = { id: number; name: string };
+
+/** 로그 카테고리. 로그마다 하나만 고른다. */
+export type LogCategory = { id: number; name: string };
+
+export const LOG_CATEGORY_MAX = 20;
+
+/** 로그 목록 카드: 요약 + 카테고리 */
+export type LogCard = LogSummary & { category: LogCategory | null };
+
+export type GalleryPhoto = { id: number; width: number; height: number };
+
+/** 갤러리 게시물의 보기용 정보 (로그 화면 제목 옆 섬네일도 이것). photos 는 한 장 이상, 첫 장이 대표. */
+export type GalleryThumb = { id: number; caption: string | null; blur: boolean; photos: GalleryPhoto[] };
+
+export type GalleryItem = GalleryThumb & {
+  uploaderId: number | null;
+  uploaderName: string | null;
+  createdAt: string;
+  logs: GalleryLogRef[];
+  tags: GalleryTag[];
+  reactions: Reaction[];
+};
+
+// ---------- 문서 ----------
+
+export const DOCUMENT_MAX_BYTES = 100 * 1024 * 1024;
+export const DOCUMENT_TITLE_MAX = 100;
+
+export function documentFileUrl(id: number) {
+  return `/api/documents/${id}`;
+}
+
+export type DocumentKind = "pdf" | "txt";
+
+export type DocumentItem = {
+  id: number;
+  /** 이 문서가 속한 게시판 */
+  spaceId: number;
+  title: string;
+  kind: DocumentKind;
+  size: number;
+  uploaderId: number | null;
+  uploaderName: string | null;
+  createdAt: string;
+};
+
+export const DOCUMENT_MEMO_MAX_LENGTH = 1000;
+
+/** PDF 쪽 책갈피 */
+export type DocumentBookmark = {
+  page: number;
+  createdById: number | null;
+  createdByName: string | null;
+  createdAt: string;
+};
+
+/** 댓글·메모에 다는 이모지 반응 (아카이브·문서·로그 공용). 앞의 넷은 좋은 쪽, 그다음 슬픔과 불꽃. */
+export const REACTIONS = [
+  { key: "like", emoji: "👍", label: "좋아요" },
+  { key: "heart", emoji: "❤️", label: "사랑해요" },
+  { key: "laugh", emoji: "😂", label: "웃겨요" },
+  { key: "clap", emoji: "👏", label: "멋져요" },
+  { key: "sad", emoji: "😢", label: "슬퍼요" },
+  { key: "fire", emoji: "🔥", label: "불타요" },
+] as const;
+export type BuiltinReactionKey = (typeof REACTIONS)[number]["key"];
+/** 기본 반응 키, 또는 커스텀 이모지 "c:<id>" */
+export type ReactionKey = BuiltinReactionKey | `c:${number}`;
+export const isReactionKey = (v: unknown): v is ReactionKey =>
+  REACTIONS.some((r) => r.key === v) || (typeof v === "string" && /^c:[1-9]\d{0,9}$/.test(v));
+/** 커스텀 이모지 반응이면 그 이모지 id */
+export const customEmojiIdOf = (key: ReactionKey): number | null => (key.startsWith("c:") ? Number(key.slice(2)) : null);
+
+/** 누가 어떤 반응을 눌렀는지. 누른 순서. 커스텀 이모지면 emojiName 에 이름이 온다. */
+export type Reaction = { key: ReactionKey; userId: number; userName: string | null; emojiName?: string | null };
+
+// ---------- 커스텀 이모지 ----------
+
+/** 이름에 쓸 수 있는 글자: 영문 소문자·숫자·_·한글(완성형과 자모). 정규식 문자 집합 안에 넣어 쓴다. */
+export const CUSTOM_EMOJI_NAME_CHARS = "a-z0-9_ㄱ-ㅎㅏ-ㅣ가-힣";
+export const CUSTOM_EMOJI_NAME_RE = new RegExp(`^[${CUSTOM_EMOJI_NAME_CHARS}]{1,32}$`);
+/** 글 속의 :이름: */
+export const customEmojiTokenRe = () => new RegExp(`:([${CUSTOM_EMOJI_NAME_CHARS}]{1,32}):`, "g");
+export const CUSTOM_EMOJI_CATEGORY_MAX = 20;
+export const CUSTOM_EMOJI_MAX_MB = 2;
+
+/** 회원이 올린 커스텀 이모지 */
+export type CustomEmoji = { id: number; name: string; category: string; createdBy: number | null; createdByName: string | null };
+export const customEmojiUrl = (id: number) => `/api/emojis/${id}`;
+/** 메모·메모 댓글을 반응과 함께 */
+export type Reacted<T> = T & { reactions: Reaction[] };
+
+/** PDF 메모에 단 댓글 */
+export type DocumentMemoComment = {
+  id: number;
+  body: string;
+  authorId: number | null;
+  authorName: string | null;
+  createdAt: string;
+};
+
+/** 핀으로 붙이는 메모와 그 댓글 (PDF·아카이브 공용) */
+export type MemoThread = {
+  id: number;
+  body: string;
+  authorId: number | null;
+  authorName: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** 오래된 순 */
+  comments: DocumentMemoComment[];
+};
+
+/** PDF 쪽 위의 한 점에 단 메모. x, y 는 쪽 너비/높이에 대한 비율(0~1). */
+export type DocumentMemo = Omit<MemoThread, "comments"> & {
+  comments: Reacted<DocumentMemoComment>[];
+  reactions: Reaction[];
+  page: number;
+  x: number;
+  y: number;
+};
+
+export type DocumentAnnotations = { bookmarks: DocumentBookmark[]; memos: DocumentMemo[] };
+
+// ---------- 투두 ----------
+
+export const TODO_MAX_LENGTH = 200;
+export const TODO_LINE_MAX_LENGTH = 100;
+export const TODO_IMAGES_MAX = 20;
+export const TODO_LINES_MAX = 100;
+export const TODO_GIFT_NAME_MAX = 30;
+export const TODO_GIFTS_MAX = 50;
+
+/** rewarded: 잠근 채 100% 를 해내 선물을 받은 회차의 할 일. 이게 남아 있으면 다시 잠글 수 없다. */
+export type Todo = { id: number; body: string; done: boolean; rewarded: boolean };
+
+/** 받은 선물(= 잠근 목록을 100% 해낸 기록). 준비된 선물이 없던 회차는 name/imageUrl 이 null */
+export type TodoReceivedGift = { id: number; name: string | null; imageUrl: string | null; receivedAt: string };
+
+/** 상대 캐릭터에게 준비해 둔 선물 (편집 화면) */
+export type TodoGift = { id: number; name: string; imageUrl: string };
+
+/** 잠근 목록을 100% 해냈을 때 캐릭터가 건네는 것 */
+export type TodoReward = { line: string; gift: TodoReceivedGift };
+
+export type TodoCharacterImage = { id: number; url: string };
+export type TodoCharacterLine = { id: number; body: string };
+
+/** 투두 화면의 한 칸: 한 계정의 목록과 그 계정의 캐릭터 */
+export type TodoColumn = {
+  userId: number;
+  name: string;
+  /** 날마다 새로 시작하면 true, 계속 두면 false */
+  daily: boolean;
+  todos: Todo[];
+  /** 잠금 중이면 100% 가 될 때까지 할 일을 추가·삭제할 수 없다 */
+  locked: boolean;
+  /** 받은 선물, 최근 것부터 */
+  gifts: TodoReceivedGift[];
+  images: TodoCharacterImage[];
+  /** 캐릭터를 누를 때 나는 소리 */
+  sound: TodoSound;
+  /** 캐릭터를 누를 때 튀어나오는 파티클 */
+  particle: TodoParticle;
+};
+
+export function todoImageUrl(id: number, updatedAt: Date) {
+  return `/api/todo/images/${id}?v=${updatedAt.getTime()}`;
+}
+
+/**
+ * 투두 캐릭터를 누를 때 고를 수 있는 소리. 파일은 public/sfx 에 있다.
+ * Mixkit(Mixkit Sound Effects Free License)·Pixabay(Pixabay Content License) — 둘 다 출처 표기 불필요.
+ */
+export const TODO_SOUNDS = [
+  { key: "low", label: "사운드 1", src: "/sfx/pop-low.mp3" }, // Mixkit #2354 Message pop alert
+  { key: "dry", label: "사운드 2", src: "/sfx/pop-dry.mp3" }, // Mixkit #2356 Dry pop up notification alert
+  { key: "water", label: "사운드 3", src: "/sfx/pop-water.mp3" }, // Mixkit #1317 Water bubble
+  { key: "tick", label: "사운드 4", src: "/sfx/pop-tick.mp3" }, // Mixkit #3192 Egg bubble pop
+  { key: "ball", label: "사운드 5", src: "/sfx/pop-ball.mp3" }, // Mixkit #2073 Game ball tap
+  { key: "soft", label: "사운드 6", src: "/sfx/pop-soft.mp3" }, // Pixabay 433612 Soft pop SFX (OxidVideos)
+  { key: "clean", label: "사운드 7", src: "/sfx/pop-clean.mp3" }, // Pixabay 467466 Clean Minimal Pop (DRAGON-STUDIO)
+  { key: "bubble", label: "사운드 8", src: "/sfx/pop-bubble.mp3" }, // Pixabay 351337 Bubble Pop 06 (Universfield)
+] as const;
+
+/** 소리 key. "random" 이면 TODO_SOUNDS 중 무작위, "none" 이면 소리 없음 */
+export type TodoSound = (typeof TODO_SOUNDS)[number]["key"] | "random" | "none";
+
+export function isTodoSound(v: unknown): v is TodoSound {
+  return v === "random" || v === "none" || TODO_SOUNDS.some((s) => s.key === v);
+}
+
+/** 파티클이 움직이는 방식 (lib/particles.ts). rise: 둥실 떠오름, burst: 사방으로 터짐, fountain: 튀어 올랐다 떨어짐, pop: 하나가 크게 뿅 (표정 말풍선 시트 emotes.png 는 파티클이 아니라 캐릭터가 가만히 있을 때 쓴다) */
+export type TodoParticleMotion = "rise" | "burst" | "fountain" | "pop";
+
+/**
+ * 투두 캐릭터를 누를 때 고를 수 있는 파티클. 이미지는 public/particles 의 16x16 도트 스프라이트 시트(칸이 가로로 이어짐).
+ * 출처: GrafxKid "Mini FX, Items & UI" (https://grafxkid.itch.io/mini-fx-items-ui) — CC0 1.0, 출처 표기 불필요.
+ * play: loop 는 칸을 계속 넘기며 움직이고(돌아가는 하트·동전), once 는 한 번 재생한다(반짝임·연기). 없으면 칸 중 하나를 무작위로 고른다.
+ */
+export const TODO_PARTICLES = [
+  { key: "heart", label: "하트", src: "/particles/heart.png", frames: 4, motion: "rise", play: "loop" },
+  { key: "sparkle", label: "반짝반짝", src: "/particles/sparkle-yellow.png", frames: 5, motion: "burst", play: "once" },
+  { key: "twinkle", label: "달빛 반짝", src: "/particles/sparkle-blue.png", frames: 5, motion: "burst", play: "once" },
+  { key: "coin", label: "동전", src: "/particles/coin.png", frames: 4, motion: "fountain", play: "loop" },
+  { key: "fruit", label: "과일", src: "/particles/fruits.png", frames: 7, motion: "fountain" },
+  { key: "candy", label: "사탕", src: "/particles/candies.png", frames: 3, motion: "burst" },
+  { key: "ice-cream", label: "아이스크림", src: "/particles/ice-cream.png", frames: 4, motion: "rise" },
+  { key: "present", label: "선물 상자", src: "/particles/presents.png", frames: 3, motion: "fountain" },
+  { key: "poof", label: "뭉게", src: "/particles/poof.png", frames: 8, motion: "pop", play: "once", icon: 3 },
+] as const satisfies readonly {
+  key: string;
+  label: string;
+  src: string;
+  frames: number;
+  motion: TodoParticleMotion;
+  play?: "loop" | "once";
+  /** 편집 화면 버튼에 보여 줄 칸 (기본 0) */
+  icon?: number;
+}[];
+
+export type TodoParticleDef = (typeof TODO_PARTICLES)[number];
+
+/** 파티클 key. "random" 이면 TODO_PARTICLES 중 무작위, "none" 이면 없음. 기본은 하트 */
+export type TodoParticle = TodoParticleDef["key"] | "random" | "none";
+export const DEFAULT_TODO_PARTICLE: TodoParticle = "heart";
+
+export function isTodoParticle(v: unknown): v is TodoParticle {
+  return v === "random" || v === "none" || TODO_PARTICLES.some((p) => p.key === v);
+}
+
+// ---------- 게시판 ----------
+
+export const BOARD_TITLE_MAX = 100;
+export const BOARD_RAW_MAX = 500_000;
+export const BOARD_SPEAKER_LABEL_MAX = 40;
+export const BOARD_COMMENT_MAX = 1000;
+
+export const BOARD_CATEGORY_MAX = 20;
+export const BOARD_TAG_MAX = 20;
+export const BOARD_TAGS_MAX = 20;
+
+export type BoardCategory = { id: number; name: string };
+export type BoardTag = { id: number; name: string };
+
+export type BoardPostSummary = {
+  id: number;
+  /** 이 글이 속한 게시판 */
+  spaceId: number;
+  title: string;
+  format: ChatFormat;
+  authorId: number | null;
+  authorName: string | null;
+  createdAt: string;
+  commentCount: number;
+  memoCount: number;
+  category: BoardCategory | null;
+  /** 이름 순 */
+  tags: BoardTag[];
+};
+
+export type BoardPost = BoardPostSummary & { raw: string; speakers: ChatSpeaker[]; updatedAt: string };
+
+/** 아카이브 반응을 다는 대상 */
+export type BoardReactionTarget = { kind: "comment" | "memo" | "memoComment"; id: number };
+
+/** 대화 위에 핀으로 붙인 메모. itemIndex 번째 줄 상자 안의 비율 자리(x, y). */
+export type BoardMemo = Omit<MemoThread, "comments"> & {
+  comments: Reacted<DocumentMemoComment>[];
+  reactions: Reaction[];
+  itemIndex: number;
+  x: number;
+  y: number;
+};
+
+export type BoardComment = {
+  id: number;
+  body: string;
+  authorId: number | null;
+  authorName: string | null;
+  createdAt: string;
+  reactions: Reaction[];
+};
+
+// ---------- WORLD ----------
+
+export const WORLD_TITLE_MAX = 100;
+export const WORLD_COMMENT_MAX = 1000;
+export const WORLD_TEMPLATE_NAME_MAX = 30;
+export const WORLD_FIELDS_MAX = 60;
+export const WORLD_FIELD_TITLE_MAX = 50;
+export const WORLD_TEXT_MAX = 500;
+export const WORLD_LONGTEXT_MAX = 20_000;
+export const WORLD_LIST_MAX = 50;
+export const WORLD_LIST_ITEM_MAX = 200;
+export const WORLD_URL_MAX = 2000;
+export const WORLD_IMAGES_PER_FIELD = 20;
+
+/** 필드 종류. 글을 쓸 때 이 순서로 "추가" 버튼이 놓인다. */
+export const WORLD_FIELD_TYPES = [
+  { type: "heading", label: "소제목" },
+  { type: "text", label: "단문" },
+  { type: "longtext", label: "장문" },
+  { type: "image", label: "이미지" },
+  { type: "link", label: "링크" },
+  { type: "list", label: "목록" },
+] as const;
+export type WorldFieldType = (typeof WORLD_FIELD_TYPES)[number]["type"];
+
+/** 칸 너비(4칸 중)·높이(행 수) */
+export type WorldSpan = 1 | 2 | 3 | 4;
+
+type FieldBase = { id: string; title: string; span: WorldSpan; rows: WorldSpan };
+export type WorldField =
+  | (FieldBase & { type: "heading" })
+  | (FieldBase & { type: "text" | "longtext"; text: string })
+  | (FieldBase & { type: "list"; items: string[] })
+  | (FieldBase & { type: "link"; url: string; label: string })
+  | (FieldBase & { type: "image"; images: number[] });
+
+/** 템플릿에 담기는 필드 구성 (값 없음) */
+export type WorldFieldShape = Pick<FieldBase, "title" | "span" | "rows"> & { type: WorldFieldType };
+
+export type WorldCategory = { id: number; name: string };
+/** 세계의 분류: 글이 속한 세계. 글 연결은 같은 분류 안에서만 한다. */
+export type WorldRealm = { id: number; name: string };
+
+export const WORLD_IMPORTANCE_MIN = 1;
+export const WORLD_IMPORTANCE_MAX = 5;
+export const WORLD_LINKS_MAX = 50;
+export const WORLD_LINK_LABEL_MAX = 20;
+
+/** 글 연결 고르기에 쓰는 짧은 글 정보 */
+export type WorldPostRef = { id: number; title: string; realmId: number | null };
+/** 연결된 글과 그 연결의 키워드 (없으면 빈 문자열) */
+export type WorldLinkRef = WorldPostRef & { label: string };
+/** 연관성 보드의 선 한 줄. a < b */
+export type WorldLink = { a: number; b: number; label: string };
+export type WorldTag = { id: number; name: string };
+export type WorldTemplate = { id: number; name: string; fields: WorldFieldShape[] };
+
+export type WorldPostSummary = {
+  id: number;
+  /** 이 글이 속한 게시판 */
+  spaceId: number;
+  title: string;
+  authorId: number | null;
+  authorName: string | null;
+  createdAt: string;
+  commentCount: number;
+  memoCount: number;
+  category: WorldCategory | null;
+  realm: WorldRealm | null;
+  /** 1~5, 높을수록 중요 */
+  importance: number;
+  /** 이름 순 */
+  tags: WorldTag[];
+  /** 연관성 보드 위 자리 (옮긴 적 없으면 null) */
+  boardX: number | null;
+  boardY: number | null;
+  /** 첫 이미지 (없으면 포스트잇으로 보인다) */
+  thumb: number | null;
+  /** 앞쪽 글 필드에서 뽑은 짧은 글 */
+  excerpt: string;
+};
+
+export type WorldPost = Omit<WorldPostSummary, "thumb" | "excerpt" | "boardX" | "boardY"> & {
+  fields: WorldField[];
+  updatedAt: string;
+  /** 연결된 글 (제목 순) */
+  links: WorldLinkRef[];
+};
+
+export type WorldComment = DocumentMemoComment;
+
+/** 필드(fieldId) 상자 안의 비율 자리(x, y)에 붙인 메모 */
+export type WorldMemo = MemoThread & { fieldId: string; x: number; y: number };
+
+/** WORLD 이미지 한 장의 주소. 너비는 갤러리와 같은 목록에서만 고른다. */
+export function worldImageUrl(id: number, width?: (typeof GALLERY_WIDTHS)[number]) {
+  return width ? `/api/world/images/${id}?w=${width}` : `/api/world/images/${id}`;
+}

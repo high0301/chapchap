@@ -1,0 +1,468 @@
+@import "tailwindcss";
+/*
+  ---- 배포용: shadcn/ui 토큰 (여기부터) ----
+  shadcn/ui 토큰을 이 앱의 테마 색(Settings → /site-theme.css)에 연결한다.
+  이 앱의 text-muted 는 "흐린 글자색"이다. shadcn 의 bg-muted(옅은 면)와 이름이 겹쳐서
+  --color-muted 는 덮어쓰지 않고, 옅은 면이 필요하면 bg-secondary / bg-wash 를 쓴다.
+*/
+@import "tw-animate-css";
+
+/* 운영체제 다크 모드로 dark: 스타일이 켜지지 않게 한다. 어두운 화면은 Settings 의 테마 색으로만 정한다. */
+@custom-variant dark (&:where(.theme-dark-variant-off, .theme-dark-variant-off *));
+
+@theme {
+  --color-background: var(--color-paper);
+  --color-foreground: var(--color-ink);
+  --color-card: var(--color-paper);
+  --color-card-foreground: var(--color-ink);
+  --color-popover: var(--color-paper);
+  --color-popover-foreground: var(--color-ink);
+  --color-primary: var(--color-ink);
+  --color-primary-foreground: var(--color-paper);
+  --color-secondary: var(--color-wash);
+  --color-secondary-foreground: var(--color-ink);
+  --color-muted-foreground: var(--color-muted);
+  --color-accent: var(--color-wash);
+  --color-accent-foreground: var(--color-ink);
+  --color-destructive: var(--color-danger);
+  --color-border: var(--color-line-soft);
+  --color-input: color-mix(in oklab, var(--color-ink) 22%, var(--color-paper));
+  --color-ring: var(--color-muted);
+
+  /* 모서리: Settings 의 둥근/각진 모서리(--theme-radius 10px / 0px)를 따른다 */
+  --radius-sm: calc(var(--theme-radius) * 0.6);
+  --radius-md: calc(var(--theme-radius) * 0.8);
+  --radius-lg: var(--theme-radius);
+  --radius-xl: calc(var(--theme-radius) * 1.4);
+}
+/* shadcn/ui 컴포넌트는 색 없이 border 만 쓰는 곳이 있다. 이 앱은 기본 테두리색을 정하지 않으므로(글자색이 됨) 그 컴포넌트들만 옅은 선으로 */
+@layer base {
+  [data-slot]:where(*) {
+    border-color: var(--color-border);
+  }
+}
+/* ---- 배포용: shadcn/ui 토큰 (여기까지) ---- */
+
+/*
+  흰 바탕 + 아주 진한 회색 잉크. 구조선은 1px 의 진한 선, 보조 구분선은 옅은 선.
+  본문 대비: ink(#1d1d1f) 16.8:1, muted(#6b6b70) 5.3:1 — 모두 WCAG AA 이상.
+*/
+@theme {
+  --color-paper: #ffffff;
+  --color-ink: #1d1d1f;
+  --color-ink-soft: #3a3a3d;
+  --color-muted: #6b6b70;
+  --color-line: #1d1d1f;
+  --color-line-soft: #e3e3e6;
+  --color-wash: #f5f5f6;
+  --color-danger: #b3261e;
+
+  --font-sans: var(--font-pretendard), "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "ss06";
+  -webkit-font-smoothing: antialiased;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+::selection {
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+
+:focus-visible {
+  outline: 1.5px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+/* 글쓰기 칸과 입력칸은 포커스 테두리/그림자를 그리지 않는다 (입력칸은 밑줄이 굵어지는 것으로 표시).
+   체크박스·라디오는 키보드로 옮겨 다닐 때 보이도록 테두리를 남긴다. */
+textarea,
+textarea:focus,
+textarea:focus-visible,
+textarea:active,
+input:not([type="checkbox"], [type="radio"]):focus,
+input:not([type="checkbox"], [type="radio"]):focus-visible,
+input:not([type="checkbox"], [type="radio"]):active {
+  outline: none;
+  box-shadow: none;
+}
+
+/*
+  재사용 클래스는 components 레이어에 둔다. 레이어 밖에 두면 Tailwind 유틸리티(h-8, border-danger 등)보다
+  항상 우선해서 덮어쓸 수가 없다.
+*/
+@layer components {
+  /* 로그 카드: 평소엔 종이 위에 살짝 떠 있고, hover 하면 그림자가 줄며 가라앉는다 */
+  .log-card {
+    background: var(--color-paper);
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.04),
+      0 10px 24px -10px rgb(0 0 0 / 0.16);
+    transition:
+      transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .log-card:hover,
+  .log-card:focus-visible {
+    transform: translateY(2px);
+    background: #fcfcfc;
+    box-shadow:
+      0 0 1px rgb(0 0 0 / 0.04),
+      0 2px 6px -3px rgb(0 0 0 / 0.1);
+  }
+  .log-card:active {
+    transform: translateY(3px);
+    box-shadow: 0 0 1px rgb(0 0 0 / 0.04);
+    transition-duration: 0.15s;
+  }
+
+  /* 얇은 스크롤바 */
+  .thin-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: #c9c9cd transparent;
+  }
+
+  /* 대문자 라벨 (PROFILE / LOG 등) */
+  .label-caps {
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  /*
+    가름선 쪽으로 갈수록 점점 흐려지는 블러.
+    블러 세기가 다른 층을 겹치고, 층마다 마스크로 맡은 띠만 남겨 세기가 이어지게 한다.
+    data-side="l" 이면 오른쪽(가름선)으로, "r" 이면 왼쪽으로 흐려진다.
+  */
+  .edge-blur {
+    position: absolute;
+    inset-block: 0;
+    width: 45%;
+    pointer-events: none;
+  }
+  .edge-blur[data-side="l"] {
+    right: 0;
+    --edge: to right;
+  }
+  .edge-blur[data-side="r"] {
+    left: 0;
+    --edge: to left;
+  }
+  .edge-blur > div {
+    position: absolute;
+    inset: 0;
+    -webkit-backdrop-filter: blur(var(--r));
+    backdrop-filter: blur(var(--r));
+    mask-image: linear-gradient(var(--edge), transparent var(--a), #000 var(--b), #000 var(--c), transparent var(--d));
+  }
+  .edge-blur > div:nth-child(1) { --r: 0.5px; --a: 0%;  --b: 20%; --c: 40%;  --d: 60%; }
+  .edge-blur > div:nth-child(2) { --r: 1px;   --a: 20%; --b: 40%; --c: 60%;  --d: 80%; }
+  .edge-blur > div:nth-child(3) { --r: 2px;   --a: 40%; --b: 60%; --c: 80%;  --d: 100%; }
+  .edge-blur > div:nth-child(4) { --r: 4px;   --a: 60%; --b: 80%; --c: 100%; --d: 100%; }
+  .edge-blur > div:nth-child(5) { --r: 8px;   --a: 80%; --b: 100%; --c: 100%; --d: 100%; }
+
+  /* 밑줄형 입력칸 */
+  .field {
+    width: 100%;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--color-line);
+    padding: 0.6rem 0.1rem;
+    font-size: 1rem;
+    color: var(--color-ink);
+    border-radius: 0;
+  }
+  .field:focus {
+    outline: none;
+    border-bottom-width: 2px;
+    padding-bottom: calc(0.6rem - 1px);
+  }
+  .field::placeholder {
+    color: #9a9aa0;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    height: 2.5rem;
+    padding: 0 1.1rem;
+    border: 1px solid var(--color-line);
+    font-size: 0.875rem;
+    letter-spacing: 0.04em;
+    transition:
+      background-color 0.15s,
+      color 0.15s;
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+  .btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .btn-solid {
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+  .btn-solid:hover:not(:disabled) {
+    background: #000;
+  }
+  /* 위험 동작(삭제). .btn 의 검정 테두리 대신 붉은색만 쓴다. */
+  .btn-danger {
+    background: var(--color-danger);
+    border-color: var(--color-danger);
+    color: var(--color-paper);
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: #8f1e18;
+    border-color: #8f1e18;
+    color: var(--color-paper);
+  }
+
+  /* 투두를 끝내면 글자 위로 줄이 왼쪽부터 그어진다. 여러 줄이면 줄마다 따로 그어진다. */
+  .todo-strike {
+    background: linear-gradient(currentColor, currentColor) no-repeat 0 55% / 0 1px;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    transition:
+      background-size 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+      color 0.3s;
+  }
+  .todo-strike[data-done="true"] {
+    background-size: 100% 1px;
+    color: var(--color-muted);
+  }
+
+  /* 완료율 막대를 다 채우면 위로 빛이 지나간다 */
+  .todo-bar[data-full="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.75), transparent);
+    animation: todo-sheen 1.8s ease-in-out infinite;
+  }
+}
+
+@keyframes todo-sheen {
+  from {
+    translate: -100% 0;
+  }
+  to {
+    translate: 100% 0;
+  }
+}
+
+/* 처음 접속할 때 화면을 덮은 흰 막이 서서히 걷힌다. 루트 레이아웃에 있어 페이지를 옮겨 다닐 땐 다시 뜨지 않는다. */
+.intro-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(255, 255, 255, 0.92), #fff 70%);
+  animation: intro-veil 1.4s cubic-bezier(0.33, 0, 0.2, 1) 0.15s both;
+}
+
+@keyframes intro-veil {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/*
+  WORLD 보기 전환 (목록 ↔ 중요도 ↔ 연관성). 같은 글 카드가 살짝 떠올랐다가(lift)
+  새 자리로 미끄러져 옮겨 가고, 내려앉는다. 이동은 떠오른 뒤에 시작한다.
+*/
+/*
+ * 연관성 보드 창 밖에 있던(또는 놓일) 카드는 .world-card 대신 .world-card-vanish / .world-card-appear 를 쓴다.
+ * 창 밖으로 날아갔다가 갑자기 잘려 사라지지 않게, 옮겨 가는 동안 투명해지고 흐려지며 사라진다(vanish).
+ * 보드를 떠날 때 창 밖에 있던 카드는 거꾸로 흐린 데서 나타난다(appear). 자리 옮김(group)은 다른 카드와 같다.
+ * (클래스를 두 개 이어 쓴 선택자 .a.b 는 Turbopack 의 CSS 처리에서 빠져서 클래스 하나씩만 쓴다)
+ */
+::view-transition-group(.world-card),
+::view-transition-group(.world-card-vanish),
+::view-transition-group(.world-card-appear) {
+  animation-duration: 700ms;
+  animation-delay: 160ms;
+  animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+}
+::view-transition-image-pair(.world-card) {
+  animation: world-card-lift 980ms cubic-bezier(0.33, 1, 0.68, 1) both;
+}
+::view-transition-old(.world-card),
+::view-transition-new(.world-card),
+::view-transition-old(.world-card-vanish),
+::view-transition-new(.world-card-vanish),
+::view-transition-old(.world-card-appear),
+::view-transition-new(.world-card-appear) {
+  animation-duration: 520ms;
+  animation-delay: 260ms;
+}
+/* 떠나자마자 흐려지기 시작해, 창 가장자리를 넘기 전에 거의 다 사라진다 */
+::view-transition-image-pair(.world-card-vanish) {
+  animation: world-card-vanish 520ms cubic-bezier(0.33, 1, 0.68, 1) 120ms both;
+}
+/* 창 밖에서 떠나 오는 동안은 보이지 않다가, 새 자리에 가까워지며 또렷해진다 */
+::view-transition-image-pair(.world-card-appear) {
+  animation: world-card-appear 760ms cubic-bezier(0.32, 0, 0.67, 0) 160ms both;
+}
+@keyframes world-card-vanish {
+  from {
+    opacity: 1;
+    filter: blur(0);
+  }
+  to {
+    opacity: 0;
+    filter: blur(12px);
+  }
+}
+@keyframes world-card-appear {
+  from,
+  25% {
+    opacity: 0;
+    filter: blur(12px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+@keyframes world-card-lift {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 0 rgb(0 0 0 / 0));
+  }
+  18%,
+  70% {
+    transform: scale(1.05);
+    filter: drop-shadow(0 18px 22px rgb(0 0 0 / 0.16));
+  }
+}
+
+/* 중요도 보기의 소제목·가름선: 보기를 바꿔 들어올 때 카드가 자리를 잡을 즈음 아래에서 살며시 떠오른다 */
+.world-rise-in {
+  animation: world-rise-in 420ms cubic-bezier(0.33, 1, 0.68, 1) 640ms both;
+}
+@keyframes world-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+/* 층 사이 가름선은 왼쪽 끝에서 오른쪽으로 쭉 그어진다 */
+/* 느리게 출발했다가 끝에서 빠르고 세게 뻗고, 살짝 넘쳤다 제자리로 돌아오며 팽팽하게 멈춘다 */
+.world-line-in {
+  animation: world-line-in 720ms 520ms both;
+}
+@keyframes world-line-in {
+  0% {
+    transform: scaleX(0);
+    animation-timing-function: cubic-bezier(0.9, 0, 0.95, 0.4);
+  }
+  82% {
+    transform: scaleX(1.012);
+    animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+/* 연관성 보드의 실: 카드가 자리를 잡은 뒤 한쪽 끝에서부터 그어진다 (line 에 pathLength=1) */
+.world-thread {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: world-thread-draw 520ms cubic-bezier(0.33, 1, 0.68, 1) 820ms forwards;
+}
+@keyframes world-thread-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(.world-card),
+  ::view-transition-image-pair(.world-card),
+  ::view-transition-old(.world-card),
+  ::view-transition-new(.world-card),
+  ::view-transition-group(.world-card-vanish),
+  ::view-transition-image-pair(.world-card-vanish),
+  ::view-transition-old(.world-card-vanish),
+  ::view-transition-new(.world-card-vanish),
+  ::view-transition-group(.world-card-appear),
+  ::view-transition-image-pair(.world-card-appear),
+  ::view-transition-old(.world-card-appear),
+  ::view-transition-new(.world-card-appear),
+  .world-rise-in,
+  .world-line-in {
+    animation: none;
+  }
+  .world-thread {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+
+/* 연관성 보드의 연결 키워드: 실이 다 그어진 뒤 나타난다 */
+.world-thread-label {
+  animation: world-fade-in 300ms ease-out 1250ms both;
+}
+@keyframes world-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .world-thread-label {
+    animation: none;
+  }
+}
+
+/* 연관성 보드 바탕(회색 면·점·테두리): 보기를 바꿔 들어올 때 카드가 떠오르는 사이 살며시 번지듯 드러난다 */
+.world-board-reveal {
+  animation: world-board-reveal 700ms cubic-bezier(0.33, 1, 0.68, 1) 120ms both;
+}
+@keyframes world-board-reveal {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .world-board-reveal {
+    animation: none;
+  }
+}

@@ -1,0 +1,46 @@
+import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import { resolveSpace } from "@/lib/spaces";
+import { requireUser } from "@/lib/auth";
+import { listAllCharacters, listLogCategories, listLogRefs } from "@/lib/data";
+import { todayInSeoul } from "@/lib/time";
+import { createLog } from "../actions";
+import { LogForm } from "../log-form";
+import { PageShell } from "@/app/components/page-shell";
+import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
+
+export default function NewLogPage({ searchParams }: PageProps<"/log/new">) {
+  return (
+    <PageShell title="New Log">
+      <Suspense fallback={null}>
+        <Form searchParams={searchParams} />
+      </Suspense>
+    </PageShell>
+  );
+}
+
+async function Form({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const user = await requireUser();
+  // ?s= 의 게시판에 만든다 (없으면 기본 로그 게시판)
+  const space = await resolveSpace("log", (await searchParams).s);
+  if (!space) notFound();
+  const [characters, logs, categories] = await Promise.all([
+    listAllCharacters(),
+    listLogRefs(space.id),
+    listLogCategories(space.id),
+  ]);
+  return (
+    <ResetOnNavigate>
+      <LogForm
+        action={createLog.bind(null, space.id)}
+        characters={characters}
+        logs={logs}
+        categories={categories}
+        myUserId={user.id}
+        initial={{ logDate: todayInSeoul(), title: null, characterIds: characters.filter((c) => c.ownerId === user.id).map((c) => c.id) }}
+        submitLabel="만들기"
+        cancelHref={`/log?s=${space.id}`}
+      />
+    </ResetOnNavigate>
+  );
+}

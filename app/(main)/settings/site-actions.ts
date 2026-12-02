@@ -1,0 +1,119 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { requireUser } from "@/lib/auth";
+import { sniffImage } from "@/lib/image";
+import {
+  deleteAsset,
+  deleteLogo,
+  getSiteSettings,
+  HOME_IMAGE_MAX_BYTES,
+  isHomeAssetKey,
+  normalizeHomeImage,
+  pruneBlockAssets,
+  saveAsset,
+  LOGO_MAX_BYTES,
+  normalizeLogo,
+  saveLogo,
+  saveSiteSettings,
+} from "@/lib/site-settings";
+import { blockAssetKey } from "@/lib/home-design";
+import { normalizeSettings } from "@/lib/site-settings-shared";
+
+/** 사이트 제목·홈 문구·테마 색 저장 (배포용). 회원 누구나 바꿀 수 있는 공용 설정이다. */
+export async function saveSite(form: FormData): Promise<{ error?: string }> {
+  await requireUser();
+  const get = (k: string) => String(form.get(k) ?? "");
+  const current = await getSiteSettings();
+  const settings = normalizeSettings({
+    title: get("title"),
+    homeName: get("homeName"),
+    homeText: get("homeText"),
+    homeSince: get("homeSince") || null,
+    theme: { paper: get("paper"), ink: get("ink"), point: get("point") || null, corners: get("corners") },
+    logoTint: current.logoTint,
+    home: current.home,
+  });
+  await saveSiteSettings(settings);
+  refresh();
+  return {};
+}
+
+// ---------- 로고 ----------
+
+/** 로고 이미지를 올린다 (PNG·JPG·WEBP·GIF, 512px 정사각 PNG 로 다시 인코딩해 둔다). */
+export async function uploadLogo(form: FormData): Promise<{ error?: string; version?: number }> {
+  await requireUser();
+  const file = form.get("logo");
+  if (!(file instanceof File) || file.size === 0) return { error: "이미지를 고르세요." };
+  if (file.size > LOGO_MAX_BYTES) return { error: "로고는 4MB 이하만 올릴 수 있습니다." };
+  const raw = Buffer.from(await file.arrayBuffer());
+  if (!sniffImage(raw)) return { error: "PNG, JPG, WEBP, GIF 이미지만 올릴 수 있습니다." };
+  try {
+    await saveLogo(await normalizeLogo(raw));
+  } catch {
+    return { error: "이미지를 읽을 수 없습니다." };
+  }
+  refresh();
+  return { version: (await getSiteSettings()).logoVersion ?? Date.now() };
+}
+
+/** 올린 로고를 지우고 기본 로고로 돌아간다. */
+export async function removeLogo(): Promise<{ error?: string }> {
+  await requireUser();
+  await deleteLogo();
+  refresh();
+  return {};
+}
+
+/** 올린 로고를 글자색으로 칠할지, 원래 색 그대로 쓸지. */
+export async function setLogoTint(tint: boolean): Promise<{ error?: string }> {
+  await requireUser();
+  await saveSiteSettings(normalizeSettings({ ...(await getSiteSettings()), logoTint: tint }));
+  refresh();
+  return {};
+}
+
+
+// ---------- 홈 꾸미기 ----------
+
+/** 홈 레이아웃·배경 흐림/어둡기·블록 저장 */
+export async function saveHome(design: unknown): Promise<{ error?: string }> {
+  await requireUser();
+  const current = await getSiteSettings();
+  const next = normalizeSettings({ ...current, home: design });
+  await saveSiteSettings(next);
+  // 지운 카드의 이미지도 지운다
+  await pruneBlockAssets(next.home.blocks.map((b) => blockAssetKey(b.id)));
+  refresh();
+  return {};
+}
+
+const isHomeKey = isHomeAssetKey;
+
+/** 홈 배경(home_bg)·대표 이미지(home_image)·카드 이미지(home_block_<id>)를 올린다. WebP 로 다시 인코딩해 둔다. */
+export async function uploadHomeImage(form: FormData): Promise<{ error?: string; version?: number }> {
+  await requireUser();
+  const key = form.get("key");
+  if (!isHomeKey(key)) return { error: "잘못된 요청입니다." };
+  const file = form.get("image");
+  if (!(file instanceof File) || file.size === 0) return { error: "이미지를 고르세요." };
+  if (file.size > HOME_IMAGE_MAX_BYTES) return { error: "이미지는 10MB 이하만 올릴 수 있습니다." };
+  const raw = Buffer.from(await file.arrayBuffer());
+  if (!sniffImage(raw)) return { error: "PNG, JPG, WEBP, GIF 이미지만 올릴 수 있습니다." };
+  try {
+    await saveAsset(key, await normalizeHomeImage(key, raw));
+  } catch {
+    return { error: "이미지를 읽을 수 없습니다." };
+  }
+  refresh();
+  return { version: Date.now() };
+}
+
+export async function removeHomeImage(key: string): Promise<{ error?: string }> {
+  await requireUser();
+  if (!isHomeKey(key)) return { error: "잘못된 요청입니다." };
+  await deleteAsset(key);
+  refresh();
+  return {};
+}

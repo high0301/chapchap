@@ -1,0 +1,74 @@
+import type { NextConfig } from "next";
+
+const isDev = process.env.NODE_ENV !== "production";
+
+// 'unsafe-inline' 스크립트는 Next.js 의 인라인 부트스트랩 스크립트 때문에 필요하다.
+// 사용자 입력은 전부 React 텍스트로만 렌더링되므로(HTML 미허용) XSS 표면은 작다.
+const csp = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+const nextConfig: NextConfig = {
+  cacheComponents: true,
+  // next dev 가 루트에 AGENTS.md 를 만들지 않게 한다 (AI 문서는 .claude/ 에 둔다)
+  agentRules: false,
+  partialPrefetching: true,
+  output: "standalone",
+  poweredByHeader: false,
+  // PDF 내보내기가 런타임에 읽는 한글 폰트 (lib/export/pdf-document.tsx)
+  outputFileTracingIncludes: {
+    "/api/export/pdf": ["./node_modules/pretendard/dist/public/static/alternative/Pretendard-{Regular,SemiBold,Bold}.ttf"],
+    // PDF 뷰어가 읽어 가는 pdf.js 글꼴 자료 (app/pdfjs/[...path]/route.ts)
+    "/pdfjs/[...path]": ["./node_modules/pdfjs-dist/{cmaps,standard_fonts}/*"],
+  },
+  experimental: {
+    serverActions: {
+      // PDF 업로드(100MB, lib/types.ts DOCUMENT_MAX_BYTES) + 폼 필드 여유분
+      bodySizeLimit: "101mb",
+    },
+  },
+  turbopack: {
+    rules: {
+      "*.css": {
+        loaders: ["@tailwindcss/turbopack"],
+        as: "*.css",
+      },
+    },
+  },
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: csp },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "same-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          // HTML 메타 태그가 닿지 않는 이미지·API 응답까지 검색 색인에서 뺀다
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive, noimageindex" },
+        ],
+      },
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache" },
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+        ],
+      },
+    ];
+  },
+};
+
+export default nextConfig;

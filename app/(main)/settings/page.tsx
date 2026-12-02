@@ -1,0 +1,91 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { requireUser } from "@/lib/auth";
+import { cx } from "@/lib/cx";
+import { listCustomEmojis } from "@/lib/emojis";
+import { EmptyState } from "@/app/components/empty-state";
+import { PageShell } from "@/app/components/page-shell";
+import { CustomEmojis } from "./custom-emojis";
+import { signupCode, signupCodeFromEnv } from "@/lib/site-secrets";
+import { InviteCode } from "./invite-code";
+import { getSiteSettings } from "@/lib/site-settings";
+import { getVisitorSettings } from "@/lib/visitor";
+import { VisitorSettingsForm } from "./visitor-settings";
+import { SiteSettingsForm } from "./site-settings-form";
+import { LogoSettings } from "./logo-settings";
+import { MenuSettings } from "./menu-settings";
+import { HomeSettings } from "./home-settings";
+import { listSpaces, spaceItemCounts, spaceName } from "@/lib/spaces";
+import { VersionInfo } from "./version-info";
+
+// 공용: 회원 모두에게 같이 적용되는 설정 / 개인: 내 계정에만 적용되는 설정
+const TABS = [
+  { key: "common", label: "공용 설정" },
+  { key: "personal", label: "개인 설정" },
+] as const;
+type Tab = (typeof TABS)[number]["key"];
+
+export default function SettingsPage({ searchParams }: PageProps<"/settings">) {
+  return (
+    <PageShell title="Settings" description="사이트 설정 페이지입니다.">
+      <Suspense fallback={null}>
+        <Tabs searchParams={searchParams} />
+      </Suspense>
+    </PageShell>
+  );
+}
+
+async function Tabs({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const tab: Tab = (await searchParams).tab === "personal" ? "personal" : "common";
+  return (
+    <>
+      <nav aria-label="설정 종류" className="seg mb-10 flex w-fit text-xs">
+        {TABS.map((t) => (
+          <Link
+            key={t.key}
+            href={t.key === "common" ? "/settings" : `/settings?tab=${t.key}`}
+            aria-current={tab === t.key ? "page" : undefined}
+            className={cx("px-4 py-2 transition-colors", tab === t.key ? "bg-ink text-paper" : "text-muted hover:text-ink")}
+          >
+            {t.label}
+          </Link>
+        ))}
+      </nav>
+      {tab === "common" ? <CommonSettings /> : <EmptyState compact>아직 개인 설정이 없습니다.</EmptyState>}
+    </>
+  );
+}
+
+async function CommonSettings() {
+  const user = await requireUser();
+  const [emojis, code, site, spaces, counts, visitor] = await Promise.all([
+    listCustomEmojis(),
+    signupCode(),
+    getSiteSettings(),
+    listSpaces(),
+    spaceItemCounts(),
+    getVisitorSettings(),
+  ]);
+  return (
+    <>
+      <SiteSettingsForm initial={site} />
+      <HomeSettings
+        initial={site.home}
+        bgVersion={site.homeBgVersion}
+        imageVersion={site.homeImageVersion}
+        mainText={{ name: site.homeName, text: site.homeText, since: site.homeSince }}
+      />
+      <LogoSettings version={site.logoVersion} tint={site.logoTint} />
+      <MenuSettings spaces={spaces.map((sp) => ({ ...sp, count: counts.get(sp.id) ?? 0 }))} />
+      <InviteCode code={code} fromEnv={signupCodeFromEnv()} />
+      <VisitorSettingsForm
+        initial={visitor}
+        spaces={spaces.map((sp) => ({ id: sp.id, kind: sp.kind, name: spaceName(sp), hidden: sp.hidden }))}
+      />
+      <CustomEmojis emojis={emojis} meId={user.id} />
+      <Suspense fallback={null}>
+        <VersionInfo />
+      </Suspense>
+    </>
+  );
+}

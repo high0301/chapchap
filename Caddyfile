@@ -1,0 +1,8 @@
+{$DOMAIN} {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	# SSE(text/event-stream)는 Caddy 가 자동으로 즉시 flush 한다.
+	reverse_proxy app:3000
+}

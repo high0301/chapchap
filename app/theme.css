@@ -1,0 +1,251 @@
+/*
+  배포용 테마. 원본(master)의 globals.css 는 그대로 두고 이 파일로 덮어쓴다. 그래야 원본 작업이 머지될 때 충돌이 적다.
+  (app/layout.tsx 에서 globals.css 다음에 불러온다)
+
+  색은 Settings 에서 고른다: /site-theme.css 가 :root 의 색 변수를 덮어쓴다 (lib/site-settings-shared.ts themeVars).
+  아래 :root 는 그 파일을 못 받았을 때의 기본값(크림 · 남색)이다.
+  globals.css 에 색이 박혀 있던 곳은 여기서 변수로 바꿔 어떤 테마 색에서도 어울리게 한다.
+*/
+:root {
+  --color-paper: #fbf8f2;
+  --color-ink: #1e2a46;
+  --color-ink-soft: color-mix(in oklab, var(--color-ink) 84%, var(--color-paper));
+  --color-muted: color-mix(in oklab, var(--color-ink) 66%, var(--color-paper));
+  --color-line: var(--color-ink);
+  --color-line-soft: color-mix(in oklab, var(--color-ink) 14%, var(--color-paper));
+  --color-wash: color-mix(in oklab, var(--color-ink) 6%, var(--color-paper));
+  --color-danger: #b03a2e;
+  --color-highlight: color-mix(in oklab, #facc15 55%, var(--color-paper));
+  /* 포인트 색 (Settings 에서 안 정하면 글자색). 그 위 글자는 --color-on-point */
+  --color-point: var(--color-ink);
+  --color-on-point: var(--color-paper);
+  /* shadcn/ui 의 채운 버튼(bg-primary)도 포인트 색으로 */
+  --color-primary: var(--color-point);
+  --color-primary-foreground: var(--color-on-point);
+  --theme-radius: 10px;
+  --theme-radius-btn: 999px;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-ink) 22%, var(--color-paper));
+  color: var(--color-ink);
+}
+
+@layer components {
+  /*
+    배포용: 선 대신 옅은 그림자로 구분하는 상자들.
+    box-soft: 내용 상자·패널·카드 / box-soft-hover: 눌러서 여는 카드 (떠오름)
+    box-pop: 떠 있는 팝업·드롭다운 / seg: 여러 개 중 하나 고르는 버튼 묶음 / chip: 태그·작은 알약
+  */
+  .box-soft {
+    border-radius: var(--radius-lg);
+    box-shadow:
+      0 1px 2px color-mix(in srgb, var(--color-ink) 5%, transparent),
+      0 4px 14px -4px color-mix(in srgb, var(--color-ink) 12%, transparent);
+  }
+  .box-soft-hover {
+    transition:
+      box-shadow 0.25s ease,
+      transform 0.25s ease;
+  }
+  .box-soft-hover:hover,
+  .box-soft-hover:focus-visible {
+    transform: translateY(-1px);
+    box-shadow:
+      0 2px 4px color-mix(in srgb, var(--color-ink) 6%, transparent),
+      0 10px 24px -8px color-mix(in srgb, var(--color-ink) 18%, transparent);
+  }
+  .box-pop {
+    border-radius: var(--radius-lg);
+    box-shadow:
+      0 2px 6px color-mix(in srgb, var(--color-ink) 6%, transparent),
+      0 12px 32px -10px color-mix(in srgb, var(--color-ink) 26%, transparent);
+  }
+  .seg {
+    border-radius: var(--radius-lg);
+    background: var(--color-wash);
+    padding: 3px;
+    gap: 2px;
+  }
+  .seg > * {
+    border-radius: var(--radius-md);
+    border: 0;
+  }
+  .chip {
+    border-radius: 999px;
+    background: var(--color-wash);
+    transition: background-color 0.15s;
+  }
+  .chip:hover {
+    background: color-mix(in oklab, var(--color-ink) 12%, var(--color-paper));
+  }
+
+  /*
+    상자 안의 가름선. 상자 끝까지 닿지 않고 안쪽 여백(--rule-inset)만큼 양옆을 띄운다.
+    rule-t: 위쪽 선 / rule-b: 아래쪽 선. 여백은 [--rule-inset:1.5rem] 처럼 상자의 좌우 여백에 맞춰 준다.
+  */
+  .rule-t,
+  .rule-b {
+    position: relative;
+  }
+  .rule-t::before,
+  .rule-b::after {
+    content: "";
+    position: absolute;
+    left: var(--rule-inset, 1rem);
+    right: var(--rule-inset, 1rem);
+    height: 1px;
+    background: var(--color-line-soft);
+    pointer-events: none;
+  }
+  .rule-t::before {
+    top: 0;
+  }
+  .rule-b::after {
+    bottom: 0;
+  }
+
+  /*
+    형광펜 토글: 상자 없이 글자만 두고, 켜지면 글자 아래쪽에 형광펜을 왼쪽부터 긋는다.
+    aria-pressed="true" 또는 aria-current 가 켜짐이다.
+  */
+  .hl {
+    /* 형광펜 띠는 글자 크기 기준 높이(0.62em)로 고정해, 버튼 높이와 상관없이 세로폭이 늘 같다 */
+    --hl-size: 0.62em;
+    border: 0;
+    background-color: transparent;
+    background-image: linear-gradient(var(--color-highlight), var(--color-highlight));
+    background-repeat: no-repeat;
+    background-position: left 0 top calc(50% + 0.32em);
+    background-size: 0% var(--hl-size);
+    border-radius: 2px;
+    transition:
+      background-size 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+      background-image 0.15s,
+      color 0.15s;
+  }
+  /* 올리면 같은 굵기로 옅게 미리 긋는다 */
+  .hl:hover:not(:disabled) {
+    background-image: linear-gradient(
+      color-mix(in srgb, var(--color-highlight) 45%, transparent),
+      color-mix(in srgb, var(--color-highlight) 45%, transparent)
+    );
+    background-size: 100% var(--hl-size);
+  }
+  .hl[aria-pressed="true"],
+  .hl[aria-current] {
+    background-image: linear-gradient(var(--color-highlight), var(--color-highlight));
+    background-size: 100% var(--hl-size);
+    color: var(--color-ink);
+  }
+
+  .log-card {
+    border-radius: var(--theme-radius);
+    box-shadow:
+      0 1px 2px color-mix(in srgb, var(--color-ink) 6%, transparent),
+      0 10px 24px -10px color-mix(in srgb, var(--color-ink) 22%, transparent);
+  }
+  .log-card:hover,
+  .log-card:focus-visible {
+    background: color-mix(in oklab, var(--color-paper) 70%, #fff);
+    box-shadow:
+      0 0 1px color-mix(in srgb, var(--color-ink) 6%, transparent),
+      0 2px 6px -3px color-mix(in srgb, var(--color-ink) 16%, transparent);
+  }
+
+  .thin-scroll {
+    scrollbar-color: color-mix(in oklab, var(--color-ink) 22%, var(--color-paper)) transparent;
+  }
+
+  /* 직접 .field 를 쓰는 입력칸도 shadcn/ui Input 모양으로 (components/ui/input.tsx 와 맞춘다) */
+  .field {
+    border: 1px solid var(--color-input);
+    border-radius: var(--radius-md);
+    padding: 0.45rem 0.75rem;
+    font-size: 0.875rem;
+    background: transparent;
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink) 5%, transparent);
+    transition: box-shadow 0.15s, border-color 0.15s;
+  }
+  .field:focus,
+  .field:focus-visible {
+    border-width: 1px;
+    padding-bottom: 0.45rem;
+    border-color: var(--color-ring);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-ring) 50%, transparent);
+  }
+  .field::placeholder {
+    color: var(--color-muted);
+  }
+
+  /* 직접 .btn 을 쓰는 곳도 shadcn/ui Button 모양으로 */
+  .btn {
+    border-radius: var(--theme-radius-btn);
+    border-color: transparent;
+    background: var(--color-paper);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink) 10%, transparent);
+    font-weight: 500;
+    letter-spacing: 0;
+    height: 2.25rem;
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--color-wash);
+    color: var(--color-ink);
+  }
+  .btn-solid {
+    background: var(--color-point);
+    border-color: var(--color-point);
+  }
+  .btn-solid,
+  .btn-solid:hover:not(:disabled) {
+    color: var(--color-on-point);
+  }
+  .btn-solid:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--color-point) 90%, var(--color-paper));
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--color-danger) 82%, #000);
+    border-color: color-mix(in oklab, var(--color-danger) 82%, #000);
+  }
+}
+
+/*
+  포인트 색. 화면 파일(원본과 같이 쓰는 것)은 고르지 않고, "고른 것"을 나타내는 bg-ink text-paper 짝과
+  체크 상자·슬라이더(accent-ink)를 여기서 포인트 색으로 바꾼다. 원본에서 새 화면이 머지돼도 따라 바뀐다.
+  (레이어 밖이라 Tailwind 유틸리티보다 우선한다)
+*/
+.bg-ink.text-paper {
+  background-color: var(--color-point);
+  color: var(--color-on-point);
+}
+.bg-ink.text-paper.border-ink {
+  border-color: var(--color-point);
+}
+.accent-ink,
+.accent-\[var\(--color-ink\)\] {
+  accent-color: var(--color-point);
+}
+
+/* 사이드바·투두 화면의 로고. Settings 에서 로고를 올리면 /site-theme.css 가 덮어쓴다. */
+.site-logo {
+  display: block;
+  background: currentColor;
+  mask: url(/logo.svg) center / contain no-repeat;
+}
+
+/*
+  globals.css 가 입력칸의 포커스 테두리·그림자를 레이어 밖에서 지워서, shadcn/ui 의 포커스 링(유틸리티 레이어)까지 지워진다.
+  revert-layer 로 그 규칙만 걷어 낸다 (선택자 우선순위를 globals.css 규칙보다 높게).
+*/
+html:root :is(input, textarea, select):is(:focus, :focus-visible, :active) {
+  outline: revert-layer;
+  box-shadow: revert-layer;
+}
+
+.intro-veil {
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    color-mix(in srgb, var(--color-paper) 92%, transparent),
+    var(--color-paper) 70%
+  );
+}

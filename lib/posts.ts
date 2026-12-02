@@ -1,0 +1,109 @@
+import "server-only";
+import type { TransactionSql } from "postgres";
+import { sql } from "./db";
+import { getPost } from "./data";
+import { HttpError } from "./http";
+import { CHANNEL } from "./realtime";
+import { POST_MAX_LENGTH, type DiceResult, type PostKind } from "./types";
+
+// 같은 로그에 대한 쓰기를 직렬화해서 rev 순서 = 커밋 순서가 되게 한다.
+// 그래야 클라이언트가 "rev > 마지막으로 본 rev" 로 재동기화할 때 빠지는 글이 없다.
+const LOCK_NS = 7001;
+
+async function lockLog(tx: TransactionSql, logId: number) {
+  await tx`select pg_advisory_xact_lock(${LOCK_NS}, ${logId})`;
+}
+
+async function notify(tx: TransactionSql, logId: number, rev: number) {
+  await tx`select pg_notify(${CHANNEL}, ${JSON.stringify({ logId, rev })})`;
+}
+
+/** allowEmpty: 주사위가 함께 있으면 본문 없이도 보낼 수 있다. */
+export function validateBody(raw: unknown, { allowEmpty = false } = {}) {
+  if ((raw === undefined || raw === null) && allowEmpty) return "";
+  if (typeof raw !== "string") throw new HttpError(400, "내용이 없습니다.");
+  // 앞쪽 들여쓰기는 살리고 끝의 공백/줄바꿈만 정리한다.
+  const body = raw.replace(/\r\n?/g, "\n").replace(/\s+$/, "");
+  if (body.trim().length === 0 && !allowEmpty) throw new HttpError(400, "내용이 없습니다.");
+  if (body.length > POST_MAX_LENGTH) throw new HttpError(400, `${POST_MAX_LENGTH}자까지 쓸 수 있습니다.`);
+  return body;
+}
+
+export async function createPost(
+  userId: number,
+  logId: number,
+  input: {
+    kind: PostKind;
+    characterId: number | null;
+    body: string;
+    dice: DiceResult | null;
+    standingImageId?: number | null;
+    avatarImageId?: number | null;
+  },
+) {
+  const id = await sql.begin(async (tx) => {
+    await lockLog(tx, logId);
+    const [log] = await tx`select id from logs where id = ${logId}`;
+    if (!log) throw new HttpError(404, "로그를 찾을 수 없습니다.");
+
+    if (input.kind === "character") {
+      // 이 로그에 등록된 캐릭터이면서, 내가 소유한 캐릭터여야 한다.
+      const [ok] = await tx`
+        select 1 from log_characters lc join characters c on c.id = lc.character_id
+        where lc.log_id = ${logId} and c.id = ${input.characterId} and c.owner_id = ${userId}
+          and c.deleted_at is null`;
+      if (!ok) throw new HttpError(403, "이 캐릭터로는 글을 쓸 수 없습니다.");
+
+      // 고른 표정 이미지는 그 캐릭터의 것이어야 하고 종류도 맞아야 한다.
+      for (const [id, kind] of [
+        [input.standingImageId, "standing"],
+        [input.avatarImageId, "profile"],
+      ] as const) {
+        if (!id) continue;
+        const [img] = await tx`
+          select 1 from character_images where id = ${id} and character_id = ${input.characterId} and kind = ${kind}`;
+        if (!img) throw new HttpError(400, "고른 이미지를 찾을 수 없습니다. 새로고침해 주세요.");
+      }
+    }
+
+    const [row] = await tx<{ id: number; rev: number }[]>`
+      insert into posts (log_id, author_id, kind, character_id, body, dice, standing_image_id, avatar_image_id)
+      values (${logId}, ${userId}, ${input.kind}, ${input.kind === "character" ? input.characterId : null}, ${input.body},
+              ${input.dice ? sql.json(input.dice) : null},
+              ${input.kind === "character" ? (input.standingImageId ?? null) : null},
+              ${input.kind === "character" ? (input.avatarImageId ?? null) : null})
+      returning id, rev`;
+    await tx`update logs set updated_at = now() where id = ${logId}`;
+    await notify(tx, logId, row.rev);
+    return row.id;
+  });
+  return (await getPost(id))!;
+}
+
+/** 본문만 고칠 수 있다. 주사위 결과는 바꿀 수 없고, 주사위가 있는 글만 본문을 비울 수 있다. */
+export async function editPost(userId: number, logId: number, postId: number, body: string) {
+  await sql.begin(async (tx) => {
+    await lockLog(tx, logId);
+    const [row] = await tx<{ rev: number }[]>`
+      update posts set body = ${body}, edited_at = now(), rev = nextval('post_rev_seq')
+      where id = ${postId} and log_id = ${logId} and author_id = ${userId} and deleted_at is null
+        and (${body} <> '' or dice is not null)
+      returning rev`;
+    if (!row) throw new HttpError(404, "수정할 수 있는 글이 아닙니다.");
+    await notify(tx, logId, row.rev);
+  });
+  return (await getPost(postId))!;
+}
+
+export async function deletePost(userId: number, logId: number, postId: number) {
+  await sql.begin(async (tx) => {
+    await lockLog(tx, logId);
+    const [row] = await tx<{ rev: number }[]>`
+      update posts set body = '', deleted_at = now(), rev = nextval('post_rev_seq')
+      where id = ${postId} and log_id = ${logId} and author_id = ${userId} and deleted_at is null
+      returning rev`;
+    if (!row) throw new HttpError(404, "삭제할 수 있는 글이 아닙니다.");
+    await tx`delete from bookmarks where post_id = ${postId}`;
+    await notify(tx, logId, row.rev);
+  });
+}
