@@ -566,7 +566,7 @@ function AddTodo({ onAdd, onError }: { onAdd: (todo: Todo) => void; onError: (er
         maxLength={TODO_MAX_LENGTH}
         placeholder="할 일 추가"
         aria-label="할 일 추가"
-        className="field min-w-0 flex-1 border-b-0 py-1.5 text-[14px] focus:border-b-0 focus:pb-1.5"
+        className="field min-w-0 flex-1 py-1.5 text-[14px]"
       />
       <button
         type="submit"
