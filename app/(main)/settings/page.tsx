@@ -10,6 +10,8 @@ import { signupCode, signupCodeFromEnv } from "@/lib/site-secrets";
 import { InviteCode } from "./invite-code";
 import { getSiteSettings } from "@/lib/site-settings";
 import { getVisitorSettings } from "@/lib/visitor";
+import { PublicSiteSettings } from "./public-site-settings";
+import { SecretSettings } from "./secret-settings";
 import { VisitorSettingsForm } from "./visitor-settings";
 import { SiteSettingsForm } from "./site-settings-form";
 import { LogoSettings } from "./logo-settings";
@@ -78,10 +80,12 @@ async function CommonSettings() {
       <LogoSettings version={site.logoVersion} tint={site.logoTint} />
       <MenuSettings spaces={spaces.map((sp) => ({ ...sp, count: counts.get(sp.id) ?? 0 }))} />
       <InviteCode code={code} fromEnv={signupCodeFromEnv()} />
+      <PublicSiteSettings initial={site.publicSite} />
       <VisitorSettingsForm
         initial={visitor}
         spaces={spaces.map((sp) => ({ id: sp.id, kind: sp.kind, name: spaceName(sp), hidden: sp.hidden }))}
       />
+      <SecretSettings initial={site.secretPosts} />
       <CustomEmojis emojis={emojis} meId={user.id} />
       <Suspense fallback={null}>
         <VersionInfo />

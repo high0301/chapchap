@@ -3,6 +3,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { sql } from "./db";
+import { getSiteSettings, saveSiteSettings } from "./site-settings";
+import { normalizeSettings } from "./site-settings-shared";
 import { isVisitorSection, type VisitorSettings } from "./visitor-shared";
 
 // 방문자 접속. 회원 세션(rp_session)과 쿠키·테이블을 따로 쓴다.
@@ -28,7 +30,7 @@ export const getVisitorSettings = cache(async (): Promise<VisitorSettings> => {
 });
 
 /**
- * 코드를 바꾸거나 끄면 지금까지의 방문자 접속을 모두 끊는다. (반응을 구분하려고 줄은 남긴다)
+ * 코드를 바꾸거나 끄면 지금까지 코드로 들어온 방문자 접속을 모두 끊는다. (반응을 구분하려고 줄은 남긴다)
  * 배포용: s.sections 는 쓰지 않고, s.spaceIds 에 든(지금 있는) 게시판의 종류로 채운다.
  */
 export async function saveVisitorSettings(s: Omit<VisitorSettings, "sections">) {
@@ -42,7 +44,8 @@ export async function saveVisitorSettings(s: Omit<VisitorSettings, "sections">) 
         sections = coalesce((select array_agg(distinct sp.kind) from visitor_spaces vs join spaces sp on sp.id = vs.space_id), '{}'),
         show_blurred = ${s.showBlurred}, updated_at = now()
       where id = 1`;
-    if (prev.code !== s.code) await tx`update visitors set expires_at = now() where expires_at > now()`;
+    // 공개 사이트에서 코드 없이 들어온 사람(via_public)은 코드와 상관없으므로 그대로 둔다.
+    if (prev.code !== s.code) await tx`update visitors set expires_at = now() where expires_at > now() and not via_public`;
   });
 }
 
@@ -51,13 +54,19 @@ export async function getVisitorToken() {
   return (await cookies()).get(VISITOR_COOKIE)?.value ?? null;
 }
 
-/** 토큰으로 방문자 id 조회. 방문자 코드가 꺼져 있거나 만료됐으면 null. */
+/** 공개 사이트인지 (Settings → Public Site). 켜져 있으면 로그인·방문자 코드 없이도 방문자로 들어온다. */
+export async function isSitePublic() {
+  return (await getSiteSettings()).publicSite;
+}
+
+/** 토큰으로 방문자 id 조회. 만료됐거나, 방문자 코드도 꺼져 있고 공개 사이트도 아니면 null. */
 export async function visitorFromToken(token: string): Promise<number | null> {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
-  const [row] = await sql<{ id: number }[]>`
-    select v.id from visitors v, visitor_settings s
-    where v.token_hash = ${hashToken(token)} and v.expires_at > now() and s.id = 1 and s.code is not null`;
-  return row?.id ?? null;
+  const [row] = await sql<{ id: number; open: boolean }[]>`
+    select v.id, s.code is not null as open from visitors v, visitor_settings s
+    where v.token_hash = ${hashToken(token)} and v.expires_at > now() and s.id = 1`;
+  if (!row) return null;
+  return row.open || (await isSitePublic()) ? row.id : null;
 }
 
 /** 현재 요청의 방문자 id */
@@ -66,10 +75,16 @@ export const getVisitorId = cache(async (): Promise<number | null> => {
   return token ? visitorFromToken(token) : null;
 });
 
-export async function createVisitorSession() {
+/**
+ * 방문자 접속을 열고 쿠키를 심는다. 새 방문자 id 를 돌려준다.
+ * viaPublic: 공개 사이트에 코드 없이 들어온 사람에게 만들어 주는 접속 (비공개로 바꾸면 끊는다).
+ */
+export async function createVisitorSession({ viaPublic = false } = {}): Promise<number> {
   const token = randomBytes(32).toString("base64url");
   const expires = new Date(Date.now() + VISITOR_DAYS * 24 * 60 * 60 * 1000);
-  await sql`insert into visitors (token_hash, expires_at) values (${hashToken(token)}, ${expires})`;
+  const [row] = await sql<{ id: number }[]>`
+    insert into visitors (token_hash, expires_at, via_public) values (${hashToken(token)}, ${expires}, ${viaPublic})
+    returning id`;
   (await cookies()).set(VISITOR_COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
@@ -77,6 +92,14 @@ export async function createVisitorSession() {
     path: "/",
     expires,
   });
+  return row.id;
+}
+
+/** 공개 사이트 켜기/끄기. 끄면 공개일 때 코드 없이 만들어 준 방문자 접속을 모두 끊는다. */
+export async function savePublicSite(enabled: boolean) {
+  const current = await getSiteSettings();
+  await saveSiteSettings(normalizeSettings({ ...current, publicSite: enabled }));
+  if (!enabled) await sql`update visitors set expires_at = now() where via_public and expires_at > now()`;
 }
 
 export async function destroyVisitorSession() {

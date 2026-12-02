@@ -3,6 +3,7 @@ import { sql } from "@/lib/db";
 import { HttpError, parseId, viewerRoute } from "@/lib/http";
 import { assertItemAccess } from "@/lib/spaces";
 import { getVisitorToken, visitorFromToken } from "@/lib/visitor";
+import { canReadPost } from "@/lib/secret";
 import { subscribe, type RealtimeEvent } from "@/lib/realtime";
 
 // Server-Sent Events. 글 본문은 보내지 않고 "rev N 까지 바뀌었다" 는 신호만 보낸다.
@@ -17,6 +18,7 @@ export const GET = viewerRoute<RouteContext<"/api/logs/[id]/stream">>("log", asy
   await assertItemAccess(viewer, "log", logId);
   const [log] = await sql`select id from logs where id = ${logId}`;
   if (!log) throw new HttpError(404, "로그를 찾을 수 없습니다.");
+  if (!(await canReadPost("log", logId))) throw new HttpError(404, "로그를 찾을 수 없습니다.");
   // 회원은 세션, 방문자는 방문자 접속이 살아 있는지 주기적으로 다시 본다.
   const token = viewer.kind === "member" ? (await getSessionToken())! : (await getVisitorToken())!;
   const alive = viewer.kind === "member" ? () => userFromToken(token) : () => visitorFromToken(token);

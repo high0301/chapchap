@@ -3,8 +3,10 @@ import { notFound } from "next/navigation";
 import { resolveSpace } from "@/lib/spaces";
 import { requireUser } from "@/lib/auth";
 import { listBoardCategories, listBoardTags } from "@/lib/board";
+import { secretPostsEnabled } from "@/lib/secret";
 import { PageShell } from "@/app/components/page-shell";
 import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
+import { SecretEnabledProvider } from "@/app/components/secret";
 import { createBoardPost } from "../actions";
 import { BoardForm } from "../board-form";
 
@@ -26,14 +28,16 @@ async function Form({ searchParams }: { searchParams: Promise<Record<string, str
   const [categories, tags] = await Promise.all([listBoardCategories(space.id), listBoardTags(space.id)]);
   return (
     <ResetOnNavigate>
-      <BoardForm
-        action={createBoardPost.bind(null, space.id)}
-        initial={{ title: "", format: null, raw: "", speakers: [], category: null, tags: [] }}
-        categories={categories}
-        tags={tags}
-        submitLabel="올리기"
-        cancelHref={`/board?s=${space.id}`}
-      />
+      <SecretEnabledProvider value={await secretPostsEnabled()}>
+        <BoardForm
+          action={createBoardPost.bind(null, space.id)}
+          initial={{ title: "", format: null, raw: "", speakers: [], category: null, tags: [] }}
+          categories={categories}
+          tags={tags}
+          submitLabel="올리기"
+          cancelHref={`/board?s=${space.id}`}
+        />
+      </SecretEnabledProvider>
     </ResetOnNavigate>
   );
 }

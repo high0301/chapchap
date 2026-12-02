@@ -48,6 +48,13 @@ export type SiteSettings = {
   logoTint: boolean;
   /** 홈 화면 꾸미기 (레이아웃·배경·블록) */
   home: HomeDesign;
+  /** 글쓰기/수정에서 비밀글을 고를 수 있는지. 꺼 두면 비밀글 칸이 숨고, 이미 비밀글인 글은 그대로 비밀로 남는다. */
+  secretPosts: boolean;
+  /**
+   * 공개 사이트. 켜면 로그인이나 방문자 코드 없이도 누구나 방문자와 같은 권한(읽기, 열어 둔 메뉴만)으로 들어온다.
+   * 끄면(기본) 회원 로그인이나 방문자 코드가 있어야만 들어온다.
+   */
+  publicSite: boolean;
 };
 
 export const SITE_TITLE_MAX = 40;
@@ -76,6 +83,8 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   theme: { paper: THEME_PRESETS[0].paper, ink: THEME_PRESETS[0].ink, point: null, corners: "round" },
   logoTint: true,
   home: DEFAULT_HOME,
+  secretPosts: false,
+  publicSite: false,
 };
 
 
@@ -106,6 +115,8 @@ export function normalizeSettings(raw: unknown): SiteSettings {
     },
     logoTint: r.logoTint !== false,
     home: normalizeHome(r.home),
+    secretPosts: r.secretPosts === true,
+    publicSite: r.publicSite === true,
   };
 }
 

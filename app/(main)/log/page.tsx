@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requireViewer } from "@/lib/auth";
 import { listLogCategories, listLogs } from "@/lib/data";
 import { resolveSpace, resolveViewerSpace } from "@/lib/spaces";
+import { maskSecret, SECRET_TITLE } from "@/lib/secret";
 import { ButtonLink, buttonClass } from "@/app/components/button";
 import { ExportButton } from "@/app/components/export/export-button";
 import { EmptyState } from "@/app/components/empty-state";
@@ -64,7 +65,7 @@ async function Logs({ searchParams }: { searchParams: SP }) {
     typeof sp.category === "string" && /^\d{1,9}$/.test(sp.category)
       ? categories.find((c) => c.id === Number(sp.category))
       : undefined;
-  const logs = await listLogs(space.id, current?.id);
+  const logs = await maskSecret("log", await listLogs(space.id, current?.id), () => ({ title: SECRET_TITLE }));
   return (
     <ReadOnlyProvider value={viewer.readOnly}>
       <CategoryBar

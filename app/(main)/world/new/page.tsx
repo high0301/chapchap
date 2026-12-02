@@ -3,8 +3,10 @@ import { notFound } from "next/navigation";
 import { resolveSpace } from "@/lib/spaces";
 import { requireUser } from "@/lib/auth";
 import { listWorldCategories, listWorldPostRefs, listWorldRealms, listWorldTags, listWorldTemplates } from "@/lib/world";
+import { secretPostsEnabled } from "@/lib/secret";
 import { PageShell } from "@/app/components/page-shell";
 import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
+import { SecretEnabledProvider } from "@/app/components/secret";
 import { createWorldPost } from "../actions";
 import { WorldForm } from "../world-form";
 
@@ -32,18 +34,20 @@ async function Form({ searchParams }: { searchParams: Promise<Record<string, str
   ]);
   return (
     <ResetOnNavigate>
-      <WorldForm
-        action={createWorldPost.bind(null, space.id)}
-        spaceId={space.id}
-        initial={{ title: "", category: null, realm: null, importance: 1, tags: [], fields: [], links: [] }}
-        categories={categories}
-        tags={tags}
-        templates={templates}
-        realms={realms}
-        posts={posts}
-        submitLabel="올리기"
-        cancelHref={`/world?s=${space.id}`}
-      />
+      <SecretEnabledProvider value={await secretPostsEnabled()}>
+        <WorldForm
+          action={createWorldPost.bind(null, space.id)}
+          spaceId={space.id}
+          initial={{ title: "", category: null, realm: null, importance: 1, tags: [], fields: [], links: [] }}
+          categories={categories}
+          tags={tags}
+          templates={templates}
+          realms={realms}
+          posts={posts}
+          submitLabel="올리기"
+          cancelHref={`/world?s=${space.id}`}
+        />
+      </SecretEnabledProvider>
     </ResetOnNavigate>
   );
 }

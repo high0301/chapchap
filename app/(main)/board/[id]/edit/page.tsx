@@ -3,9 +3,11 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getBoardPost, listBoardCategories, listBoardTags } from "@/lib/board";
 import { parseIdParam } from "@/lib/params";
+import { getSecretInfo, secretPostsEnabled } from "@/lib/secret";
 import { EmptyState } from "@/app/components/empty-state";
 import { PageShell } from "@/app/components/page-shell";
 import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
+import { SecretEnabledProvider } from "@/app/components/secret";
 import { updateBoardPost } from "../../actions";
 import { BoardForm } from "../../board-form";
 import { ActiveSpace } from "@/app/(main)/nav-links";
@@ -26,24 +28,29 @@ async function Form({ params }: { params: Promise<{ id: string }> }) {
   if (!post) notFound();
   const [categories, tags] = await Promise.all([listBoardCategories(post.spaceId), listBoardTags(post.spaceId)]);
   if (post.authorId !== user.id) return <EmptyState>올린 사람만 고칠 수 있습니다.</EmptyState>;
+  const secret = await getSecretInfo("board", post.id);
   return (
     <ResetOnNavigate>
       <ActiveSpace id={post.spaceId} />
-      <BoardForm
-        action={updateBoardPost.bind(null, post.id)}
-        initial={{
-          title: post.title,
-          format: post.format,
-          raw: post.raw,
-          speakers: post.speakers,
-          category: post.category?.name ?? null,
-          tags: post.tags.map((t) => t.name),
-        }}
-        categories={categories}
-        tags={tags}
-        submitLabel="저장"
-        cancelHref={`/board/${post.id}`}
-      />
+      <SecretEnabledProvider value={await secretPostsEnabled()}>
+        <BoardForm
+          action={updateBoardPost.bind(null, post.id)}
+          initial={{
+            title: post.title,
+            format: post.format,
+            raw: post.raw,
+            speakers: post.speakers,
+            category: post.category?.name ?? null,
+            tags: post.tags.map((t) => t.name),
+            secret: post.secret,
+            hasPassword: secret?.hasPassword,
+          }}
+          categories={categories}
+          tags={tags}
+          submitLabel="저장"
+          cancelHref={`/board/${post.id}`}
+        />
+      </SecretEnabledProvider>
     </ResetOnNavigate>
   );
 }

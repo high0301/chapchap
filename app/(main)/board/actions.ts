@@ -4,13 +4,14 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import type { TransactionSql } from "postgres";
-import { requireUser, requireViewer } from "@/lib/auth";
+import { actingId, requireUser, requireViewer } from "@/lib/auth";
 import { listBoardMemos } from "@/lib/board";
 import { isChatFormat, parseChat, speakersOf, type ChatSpeaker } from "@/lib/chat-parse";
 import { sql } from "@/lib/db";
 import { canViewItem, checkSpace } from "@/lib/spaces";
 import { notifyBoardActivity } from "@/lib/push";
 import { toggleReaction } from "@/lib/reactions";
+import { canReadPost, readSecretForm } from "@/lib/secret";
 import {
   BOARD_CATEGORY_MAX,
   BOARD_COMMENT_MAX,
@@ -98,10 +99,13 @@ export async function createBoardPost(rawSpaceId: number, _prev: BoardFormState,
   if (spaceId === null) return { error: "게시판을 찾을 수 없습니다." };
   const r = readForm(form);
   if ("error" in r) return { error: r.error };
+  const s = await readSecretForm(form);
+  if ("error" in s) return { error: s.error };
   const id = await sql.begin(async (tx) => {
     const [row] = await tx<{ id: number }[]>`
-      insert into board_posts (space_id, author_id, title, format, raw, speakers, category_id)
-      values (${spaceId}, ${user.id}, ${r.title}, ${r.format}, ${r.raw}, ${sql.json(r.speakers)}, ${await categoryId(tx, spaceId, r.category)})
+      insert into board_posts (space_id, author_id, title, format, raw, speakers, category_id, secret, secret_password)
+      values (${spaceId}, ${user.id}, ${r.title}, ${r.format}, ${r.raw}, ${sql.json(r.speakers)}, ${await categoryId(tx, spaceId, r.category)},
+        ${s.secret ?? false}, ${s.password ?? null})
       returning id`;
     await setTags(tx, spaceId, row.id, r.tags);
     return row.id;
@@ -115,14 +119,19 @@ export async function updateBoardPost(id: number, _prev: BoardFormState, form: F
   if (!Number.isInteger(id)) return { error: "잘못된 요청입니다." };
   const r = readForm(form);
   if ("error" in r) return { error: r.error };
+  const s = await readSecretForm(form);
+  if ("error" in s) return { error: s.error };
   const ok = await sql.begin(async (tx) => {
     const [post] = await tx<{ space_id: number }[]>`
       select space_id from board_posts where id = ${id} and author_id = ${user.id} for update`;
     if (!post) return false;
     await tx`
       update board_posts set title = ${r.title}, format = ${r.format}, raw = ${r.raw},
-        speakers = ${sql.json(r.speakers)}, category_id = ${await categoryId(tx, post.space_id, r.category)}, updated_at = now()
+        speakers = ${sql.json(r.speakers)}, category_id = ${await categoryId(tx, post.space_id, r.category)},
+        secret = ${s.secret ?? tx`secret`}, secret_password = ${s.password === undefined ? tx`secret_password` : s.password}, updated_at = now()
       where id = ${id}`;
+    // 비밀번호가 바뀌었으면 전에 맞힌 사람도 다시 입력해야 한다
+    if (s.password !== undefined) await tx`delete from secret_unlocks where kind = 'board' and post_id = ${id}`;
     await setTags(tx, post.space_id, id, r.tags);
     return true;
   });
@@ -316,6 +325,7 @@ export async function toggleBoardReaction(postId: number, target: BoardReactionT
   const viewer = await requireViewer("board");
   const column = target && Object.hasOwn(REACTION_COLUMN, target.kind) ? REACTION_COLUMN[target.kind] : null;
   if (!Number.isInteger(postId) || !column || !Number.isInteger(target.id) || !isReactionKey(key)) return { error: "잘못된 요청입니다." };
+  if (!(await canReadPost("board", postId))) return { error: "글을 찾을 수 없습니다." };
 
   if (!(await canViewItem(viewer, "board", postId))) return { error: "글을 찾을 수 없습니다." };
   // 대상이 이 게시물에 달린 것인지 확인한다.
@@ -328,7 +338,9 @@ export async function toggleBoardReaction(postId: number, target: BoardReactionT
             select 1 from board_memo_comments c join board_memos m on m.id = c.memo_id
             where c.id = ${target.id} and m.post_id = ${postId}`;
   if (!found) return { error: "글을 찾을 수 없습니다." };
-  await toggleReaction(sql, viewer.actorId, column, target.id, key);
+  const actor = await actingId(viewer);
+  if (actor === null) return { error: "요청이 너무 많습니다. 잠시 뒤에 다시 시도하세요." };
+  await toggleReaction(sql, actor, column, target.id, key);
 
   if (target.kind === "comment") {
     refresh();

@@ -9,6 +9,7 @@ import { dayKey } from "@/lib/time";
 import { BOARD_TAG_MAX, worldImageUrl, type WorldLink, type WorldPostSummary, type WorldTag } from "@/lib/types";
 import { EditButton } from "@/app/components/category-bar";
 import { EmptyState } from "@/app/components/empty-state";
+import { LockMark } from "@/app/components/secret";
 import { renameWorldTag } from "./actions";
 import { Masonry } from "./masonry";
 import {
@@ -297,7 +298,8 @@ function Title({ post }: { post: WorldPostSummary }) {
   return (
     <p className="text-sm font-medium">
       {post.category && <span className="mr-1.5 align-[1px] rounded-md bg-wash px-1.5 py-0.5 text-[11px] font-medium text-ink-soft">{post.category.name}</span>}
-      {post.title}
+      {post.secret && <LockMark className="mr-1.5 text-muted" />}
+      <span className={cx(post.locked && "text-muted")}>{post.title}</span>
     </p>
   );
 }

@@ -4,10 +4,12 @@ import { resolveSpace } from "@/lib/spaces";
 import { requireUser } from "@/lib/auth";
 import { listAllCharacters, listLogCategories, listLogRefs } from "@/lib/data";
 import { todayInSeoul } from "@/lib/time";
+import { secretPostsEnabled } from "@/lib/secret";
 import { createLog } from "../actions";
 import { LogForm } from "../log-form";
 import { PageShell } from "@/app/components/page-shell";
 import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
+import { SecretEnabledProvider } from "@/app/components/secret";
 
 export default function NewLogPage({ searchParams }: PageProps<"/log/new">) {
   return (
@@ -31,16 +33,18 @@ async function Form({ searchParams }: { searchParams: Promise<Record<string, str
   ]);
   return (
     <ResetOnNavigate>
-      <LogForm
-        action={createLog.bind(null, space.id)}
-        characters={characters}
-        logs={logs}
-        categories={categories}
-        myUserId={user.id}
-        initial={{ logDate: todayInSeoul(), title: null, characterIds: characters.filter((c) => c.ownerId === user.id).map((c) => c.id) }}
-        submitLabel="만들기"
-        cancelHref={`/log?s=${space.id}`}
-      />
+      <SecretEnabledProvider value={await secretPostsEnabled()}>
+        <LogForm
+          action={createLog.bind(null, space.id)}
+          characters={characters}
+          logs={logs}
+          categories={categories}
+          myUserId={user.id}
+          initial={{ logDate: todayInSeoul(), title: null, characterIds: characters.filter((c) => c.ownerId === user.id).map((c) => c.id) }}
+          submitLabel="만들기"
+          cancelHref={`/log?s=${space.id}`}
+        />
+      </SecretEnabledProvider>
     </ResetOnNavigate>
   );
 }

@@ -9,6 +9,7 @@ import { Button } from "@/app/components/button";
 import { EmptyState } from "@/app/components/empty-state";
 import { ExportButton } from "@/app/components/export/export-button";
 import { useReadOnly } from "@/app/components/read-only";
+import { LockMark } from "@/app/components/secret";
 import { StatusDot } from "@/app/components/status-dot";
 import type { LogDetail } from "@/lib/data";
 import { dayKey, formatLogDate } from "@/lib/time";
@@ -424,7 +425,10 @@ export function Room({
           <ArrowLeft aria-hidden className="size-4" />
         </Link>
         <div className="min-w-0 shrink">
-          <h1 className="truncate text-[15px] leading-tight font-semibold">{log.title ?? "무제"}</h1>
+          <h1 className="truncate text-[15px] leading-tight font-semibold">
+            {log.secret && <LockMark className="mr-1.5 text-muted" />}
+            {log.title ?? "무제"}
+          </h1>
           <p className="mt-0.5 text-[11px] leading-none whitespace-nowrap text-muted tabular-nums">{formatLogDate(log.logDate)}</p>
         </div>
         {/* 제목 옆 갤러리 더미. 펼쳐도 헤더 너비의 40% 안에서만 보인다. */}

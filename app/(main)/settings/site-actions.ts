@@ -19,6 +19,7 @@ import {
 } from "@/lib/site-settings";
 import { blockAssetKey } from "@/lib/home-design";
 import { normalizeSettings } from "@/lib/site-settings-shared";
+import { savePublicSite } from "@/lib/visitor";
 
 /** 사이트 제목·홈 문구·테마 색 저장 (배포용). 회원 누구나 바꿀 수 있는 공용 설정이다. */
 export async function saveSite(form: FormData): Promise<{ error?: string }> {
@@ -90,6 +91,25 @@ export async function saveHome(design: unknown): Promise<{ error?: string }> {
 }
 
 const isHomeKey = isHomeAssetKey;
+
+/** 비밀글 기능 켜기/끄기. 회원 누구나 바꿀 수 있는 공용 설정이다. */
+export async function saveSecretPosts(enabled: boolean): Promise<{ error?: string }> {
+  await requireUser();
+  if (typeof enabled !== "boolean") return { error: "잘못된 요청입니다." };
+  const current = await getSiteSettings();
+  await saveSiteSettings(normalizeSettings({ ...current, secretPosts: enabled }));
+  refresh();
+  return {};
+}
+
+/** 사이트 공개 여부. 회원 누구나 바꿀 수 있는 공용 설정이다. 비공개로 바꾸면 코드 없이 들어와 있던 사람은 끊긴다. */
+export async function setPublicSite(enabled: boolean): Promise<{ error?: string }> {
+  await requireUser();
+  if (typeof enabled !== "boolean") return { error: "잘못된 요청입니다." };
+  await savePublicSite(enabled);
+  refresh();
+  return {};
+}
 
 /** 홈 배경(home_bg)·대표 이미지(home_image)·카드 이미지(home_block_<id>)를 올린다. WebP 로 다시 인코딩해 둔다. */
 export async function uploadHomeImage(form: FormData): Promise<{ error?: string; version?: number }> {

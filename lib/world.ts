@@ -19,7 +19,7 @@ import type {
 const ts = (col: string) => sql`to_char(${sql(col)} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
 
 const baseColumns = () => sql`
-  p.id, p.space_id as "spaceId", p.title, p.author_id as "authorId", u.display_name as "authorName", ${ts("p.created_at")} as "createdAt",
+  p.id, p.space_id as "spaceId", p.title, p.secret, p.author_id as "authorId", u.display_name as "authorName", ${ts("p.created_at")} as "createdAt",
   (select count(*)::int from world_comments c where c.post_id = p.id) as "commentCount",
   (select count(*)::int from world_memos m where m.post_id = p.id) as "memoCount",
   case when cat.id is null then null else json_build_object('id', cat.id, 'name', cat.name) end as category,
@@ -81,7 +81,7 @@ export async function getWorldPost(id: number): Promise<WorldPost | null> {
   const [row] = await sql<WorldPost[]>`
     select ${baseColumns()}, p.fields, ${ts("p.updated_at")} as "updatedAt",
       coalesce((
-        select json_agg(json_build_object('id', o.id, 'title', o.title, 'realmId', o.realm_id, 'label', l.label) order by o.title)
+        select json_agg(json_build_object('id', o.id, 'title', o.title, 'realmId', o.realm_id, 'label', l.label, 'secret', o.secret) order by o.title)
         from world_links l join world_posts o on o.id = case when l.a_id = p.id then l.b_id else l.a_id end
         where l.a_id = p.id or l.b_id = p.id
       ), '[]'::json) as links

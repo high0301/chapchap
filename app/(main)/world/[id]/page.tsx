@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { requireViewer } from "@/lib/auth";
 import { requireItemAccess } from "@/lib/spaces";
 import { parseIdParam } from "@/lib/params";
+import { canReadPost, getSecretAccess, getSecretInfo, SECRET_TITLE } from "@/lib/secret";
 import { dayKey } from "@/lib/time";
 import { getWorldPost, listWorldComments, listWorldMemos } from "@/lib/world";
 import { ButtonLink } from "@/app/components/button";
@@ -11,6 +12,7 @@ import { EmptyState } from "@/app/components/empty-state";
 import { PageShell, SpaceTitle } from "@/app/components/page-shell";
 import { ReadOnlyProvider } from "@/app/components/read-only";
 import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
+import { LockMark, SecretGate } from "@/app/components/secret";
 import { AnnotatedFields } from "./annotated-fields";
 import { WorldComments } from "./comments";
 import { DeletePostButton } from "./delete-button";
@@ -50,9 +52,17 @@ async function Post({ params }: { params: Promise<{ id: string }> }) {
   const meId = viewer.actorId;
   const id = parseIdParam((await params).id);
   await requireItemAccess(viewer, "world", id);
+  // 읽을 수 없는 비밀글이면 내용을 불러오지 않는다
+  if (!(await canReadPost("world", id))) {
+    const [info, spaceId] = await Promise.all([getSecretInfo("world", id), getWorldPost(id).then((p) => p?.spaceId)]);
+    return <SecretGate kind="world" id={id} hasPassword={!!info?.hasPassword} backHref={spaceId ? `/world?s=${spaceId}` : "/world"} />;
+  }
   const [post, comments, memos] = await Promise.all([getWorldPost(id), listWorldComments(id), listWorldMemos(id)]);
   if (!post) notFound();
   const mine = post.authorId === meId;
+  // 연결된 글 중 읽을 수 없는 비밀글은 제목을 가린다
+  const { canRead } = await getSecretAccess();
+  const links = post.links.map((l) => (canRead("world", l.id, !!l.secret) ? l : { ...l, title: SECRET_TITLE, label: "" }));
 
   return (
     <article className="mx-auto max-w-5xl">
@@ -74,7 +84,10 @@ async function Post({ params }: { params: Promise<{ id: string }> }) {
             )}
           </p>
         )}
-        <h2 className="mt-1 text-xl font-semibold">{post.title}</h2>
+        <h2 className="mt-1 text-xl font-semibold">
+          {post.secret && <LockMark className="mr-1.5 text-muted" />}
+          {post.title}
+        </h2>
         {post.tags.length > 0 && (
           <ul className="mt-2 flex flex-wrap gap-1.5 text-[12px]">
             {post.tags.map((t) => (
@@ -99,10 +112,10 @@ async function Post({ params }: { params: Promise<{ id: string }> }) {
             </span>
           )}
         </div>
-        {post.links.length > 0 && (
+        {links.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center gap-1.5 text-[12px]">
             <span className="mr-1 text-[11px] text-muted">연결된 글</span>
-            {post.links.map((l) => (
+            {links.map((l) => (
               <Link key={l.id} href={`/world/${l.id}`} className="chip px-2.5 py-0.5">
                 {l.title}
                 {l.label && <span className="ml-1.5 text-muted">· {l.label}</span>}

@@ -6,6 +6,7 @@ import type { TransactionSql } from "postgres";
 import { requireUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { checkSpace } from "@/lib/spaces";
+import { readSecretForm } from "@/lib/secret";
 import { LOG_CATEGORY_MAX, normalizeTag } from "@/lib/types";
 
 export type LogFormState = { error?: string };
@@ -86,13 +87,16 @@ export async function createLog(rawSpaceId: number, _prev: LogFormState, form: F
   if (spaceId === null) return { error: "게시판을 찾을 수 없습니다." };
   const input = parseForm(form);
   if ("error" in input) return { error: input.error };
+  const s = await readSecretForm(form);
+  if ("error" in s) return { error: s.error };
 
   const res = await sql.begin(async (tx) => {
     const error = await checkPrev(tx, null, input.prevLogId);
     if (error) return { error };
     const [log] = await tx<{ id: number }[]>`
-      insert into logs (space_id, title, log_date, created_by, prev_log_id, category_id)
-      values (${spaceId}, ${input.title}, ${input.date}, ${user.id}, ${input.prevLogId}, ${await categoryId(tx, spaceId, input.category)})
+      insert into logs (space_id, title, log_date, created_by, prev_log_id, category_id, secret, secret_password)
+      values (${spaceId}, ${input.title}, ${input.date}, ${user.id}, ${input.prevLogId}, ${await categoryId(tx, spaceId, input.category)},
+        ${s.secret ?? false}, ${s.password ?? null})
       returning id`;
     if (input.characterIds.length) {
       await tx`
@@ -112,6 +116,8 @@ export async function updateLog(logId: number, _prev: LogFormState, form: FormDa
   if (!Number.isInteger(logId)) return { error: "잘못된 요청입니다." };
   const input = parseForm(form);
   if ("error" in input) return { error: input.error };
+  const s = await readSecretForm(form);
+  if ("error" in s) return { error: s.error };
 
   const error = await sql.begin(async (tx) => {
     const [found] = await tx<{ space_id: number }[]>`select space_id from logs where id = ${logId} for update`;
@@ -120,8 +126,11 @@ export async function updateLog(logId: number, _prev: LogFormState, form: FormDa
     if (prevError) return prevError;
     await tx`
       update logs set title = ${input.title}, log_date = ${input.date}, prev_log_id = ${input.prevLogId},
-        category_id = ${await categoryId(tx, found.space_id, input.category)}, updated_at = now()
+        category_id = ${await categoryId(tx, found.space_id, input.category)},
+        secret = ${s.secret ?? tx`secret`}, secret_password = ${s.password === undefined ? tx`secret_password` : s.password}, updated_at = now()
       where id = ${logId}`;
+    // 비밀번호가 바뀌었으면 전에 맞힌 사람도 다시 입력해야 한다
+    if (s.password !== undefined) await tx`delete from secret_unlocks where kind = 'log' and post_id = ${logId}`;
     // 이미 글에 쓰인 캐릭터는 빼더라도 글은 그대로 남는다(작성 권한만 사라짐).
     await tx`delete from log_characters where log_id = ${logId} and character_id <> all(${input.characterIds}::int[])`;
     if (input.characterIds.length) {

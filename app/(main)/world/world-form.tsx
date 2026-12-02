@@ -5,6 +5,7 @@ import { AutoTextarea } from "@/app/components/auto-textarea";
 import { Spinner } from "@/app/components/spinner";
 import { Button, ButtonLink } from "@/app/components/button";
 import { FieldLabel, FormError } from "@/app/components/field";
+import { SecretFields } from "@/app/components/secret";
 import { cx } from "@/lib/cx";
 import {
   GALLERY_MAX_MB,
@@ -45,6 +46,8 @@ type Initial = {
   tags: string[];
   fields: WorldField[];
   links: WorldLinkRef[];
+  secret?: boolean;
+  hasPassword?: boolean;
 };
 
 const newId = () => Math.random().toString(36).slice(2, 10);
@@ -301,6 +304,8 @@ export function WorldForm({
           ))}
         </div>
       </section>
+
+      <SecretFields className="mt-10" initialSecret={initial.secret} hasPassword={initial.hasPassword} />
 
       <div className="mt-12 flex flex-wrap items-center gap-3">
         <Button type="submit" variant="solid" disabled={pending || busyUploading}>

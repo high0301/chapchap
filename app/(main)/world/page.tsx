@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { requireViewer } from "@/lib/auth";
 import { BOARD_CATEGORY_MAX, type WorldLink } from "@/lib/types";
+import { maskSecret, SECRET_TITLE } from "@/lib/secret";
 import { listWorldCategories, listWorldLinks, listWorldPosts, listWorldRealms, listWorldTags } from "@/lib/world";
 import { ButtonLink } from "@/app/components/button";
 import { CategoryBar } from "@/app/components/category-bar";
@@ -75,7 +76,9 @@ async function PostList({ searchParams }: { searchParams: Promise<Record<string,
   const view: View = (realm && VIEWS.find((v) => v.key === sp.view)?.key) || "grid";
   // 보기는 화면에서 바로 바꾸므로, 세계를 골랐으면 연관성 보드의 선도 미리 받아 둔다.
   const [posts, links] = await Promise.all([
-    listWorldPosts(space.id, { realmId: realm?.id, categoryId: category?.id, tagId: tag?.id, q }),
+    listWorldPosts(space.id, { realmId: realm?.id, categoryId: category?.id, tagId: tag?.id, q }).then((list) =>
+      maskSecret("world", list, () => ({ title: SECRET_TITLE, excerpt: "", thumb: null, tags: [], memoCount: 0 })),
+    ),
     realm ? listWorldLinks(space.id) : Promise.resolve([] as WorldLink[]),
   ]);
 

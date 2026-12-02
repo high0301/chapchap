@@ -5,7 +5,9 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { sql } from "./db";
 import { loginUrl, PATH_HEADER } from "./next-path";
-import { getVisitorId, getVisitorSettings } from "./visitor";
+import { clientIp } from "./client-ip";
+import { hit } from "./rate-limit";
+import { createVisitorSession, getVisitorId, getVisitorSettings, isSitePublic } from "./visitor";
 import type { VisitorSection } from "./visitor-shared";
 
 export const SESSION_COOKIE = "rp_session";
@@ -65,19 +67,53 @@ export async function requireUser(): Promise<User> {
  * 화면을 보는 사람: 회원 또는 방문자(코드로 들어온 읽기 전용 접속).
  * actorId 는 반응을 누른 사람을 가리키는 값이다. 회원은 user id, 방문자는 -visitor id (화면의 meId 로도 쓴다).
  * 방문자의 actorId 는 음수라 어떤 글의 작성자와도 같지 않다.
+ *
+ * 공개 사이트(Settings → Public Site)면 아무 쿠키 없이 들어온 사람도 방문자로 본다.
+ * 아직 방문자 접속이 없으므로 visitorId 는 null, actorId 는 0 이다 (어떤 회원·방문자와도 같지 않다).
+ * 반응을 달거나 비밀글을 여는 등 누가 했는지 남겨야 할 때 actingId() 로 방문자 접속을 만든다.
  */
 export type Viewer =
   | { kind: "member"; user: User; actorId: number; readOnly: false; showBlurred: true }
-  | { kind: "visitor"; visitorId: number; actorId: number; readOnly: true; showBlurred: boolean; sections: VisitorSection[]; spaceIds: number[] };
+  | {
+      kind: "visitor";
+      visitorId: number | null;
+      actorId: number;
+      readOnly: true;
+      showBlurred: boolean;
+      sections: VisitorSection[];
+      spaceIds: number[];
+    };
 
 export const getViewer = cache(async (): Promise<Viewer | null> => {
   const user = await getCurrentUser();
   if (user) return { kind: "member", user, actorId: user.id, readOnly: false, showBlurred: true };
-  const visitorId = await getVisitorId();
-  if (!visitorId) return null;
+  const visitorId = (await getVisitorId()) ?? ((await isSitePublic()) ? null : undefined);
+  if (visitorId === undefined) return null;
   const s = await getVisitorSettings();
-  return { kind: "visitor", visitorId, actorId: -visitorId, readOnly: true, showBlurred: s.showBlurred, sections: s.sections, spaceIds: s.spaceIds };
+  return {
+    kind: "visitor",
+    visitorId,
+    actorId: visitorId ? -visitorId : 0,
+    readOnly: true,
+    showBlurred: s.showBlurred,
+    sections: s.sections,
+    spaceIds: s.spaceIds,
+  };
 });
+
+/** 공개 사이트에 로그인·방문자 코드 없이 들어온 사람인지 (화면에 Login 버튼을 보여 준다) */
+export const isAnonymous = (viewer: Viewer | null) => viewer?.kind === "visitor" && viewer.visitorId === null;
+
+/**
+ * 반응·비밀글 열기처럼 "누가" 했는지 남기는 동작용 actorId.
+ * 공개 사이트에 그냥 들어온 사람이면 이때 방문자 접속을 만들어 쿠키를 심는다 (서버 액션·Route Handler 에서만 부른다).
+ * 쿠키를 지워 가며 접속을 마구 만드는 것을 막으려고 IP 마다 개수를 제한한다. 막히면 null.
+ */
+export async function actingId(viewer: Viewer): Promise<number | null> {
+  if (viewer.actorId !== 0) return viewer.actorId;
+  if (!hit(`public-visitor:ip:${clientIp(await headers())}`, 20, 60 * 60 * 1000).ok) return null;
+  return -(await createVisitorSession({ viaPublic: true }));
+}
 
 /** 방문자가 이 메뉴를 볼 수 있는지 (회원은 항상 true) */
 export function canView(viewer: Viewer, section: VisitorSection | "home") {

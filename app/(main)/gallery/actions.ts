@@ -2,12 +2,13 @@
 
 import { refresh } from "next/cache";
 import type { TransactionSql } from "postgres";
-import { requireUser, requireViewer } from "@/lib/auth";
+import { actingId, requireUser, requireViewer } from "@/lib/auth";
 import { canViewItem, checkSpace } from "@/lib/spaces";
 import { sql } from "@/lib/db";
 import { GALLERY_MAX_BYTES, normalizeGallery } from "@/lib/gallery-image";
 import { sniffImage } from "@/lib/image";
 import { toggleReaction } from "@/lib/reactions";
+import { canReadPost, readSecretForm } from "@/lib/secret";
 import { GALLERY_CAPTION_MAX, GALLERY_PHOTOS_MAX, GALLERY_TAG_MAX, isReactionKey, normalizeTag } from "@/lib/types";
 
 export type GalleryFormState = { error?: string; ok?: number };
@@ -64,13 +65,16 @@ export async function addGalleryImage(form: FormData): Promise<GalleryFormState 
   const t = readTags(form.getAll("tags"));
   if ("error" in t) return { error: t.error };
   const blur = form.get("blur") === "on";
+  const s = await readSecretForm(form);
+  if ("error" in s) return { error: s.error };
 
   const p = await readPhoto(form.get("image"));
   if ("error" in p) return { error: p.error };
 
   const id = await sql.begin(async (tx) => {
     const [row] = await tx<{ id: number }[]>`
-      insert into gallery_images (space_id, uploaded_by, caption, blur) values (${spaceId}, ${user.id}, ${c.caption}, ${blur})
+      insert into gallery_images (space_id, uploaded_by, caption, blur, secret, secret_password)
+      values (${spaceId}, ${user.id}, ${c.caption}, ${blur}, ${s.secret ?? false}, ${s.password ?? null})
       returning id`;
     await tx`
       insert into gallery_photos (image_id, position, image, width, height)
@@ -131,10 +135,16 @@ export async function deleteGalleryPhoto(photoId: number): Promise<GalleryFormSt
   return { ok: Date.now() };
 }
 
-/** 설명, 이어진 로그, 태그, 미리보기 필터는 로그처럼 누구나 고칠 수 있다. */
+/** 설명, 이어진 로그, 태그, 미리보기 필터, 비밀글은 로그처럼 누구나 고칠 수 있다. */
 export async function updateGalleryImage(
   id: number,
-  input: { caption: string; logIds: number[]; tags: string[]; blur: boolean },
+  input: {
+    caption: string;
+    logIds: number[];
+    tags: string[];
+    blur: boolean;
+    secret: { secret: boolean; password: string; clear: boolean };
+  },
 ): Promise<GalleryFormState> {
   await requireUser();
   if (!Number.isInteger(id) || !Array.isArray(input?.logIds) || !Array.isArray(input?.tags)) return { error: "잘못된 요청입니다." };
@@ -143,11 +153,21 @@ export async function updateGalleryImage(
   const logIds = readLogIds(input.logIds);
   const t = readTags(input.tags);
   if ("error" in t) return { error: t.error };
+  const si = input.secret;
+  const s = await readSecretForm({
+    get: (k) =>
+      ({ secret: si?.secret === true ? "on" : null, secretPassword: si?.password, secretPasswordClear: si?.clear === true ? "on" : null })[k],
+  });
+  if ("error" in s) return { error: s.error };
 
   const found = await sql.begin(async (tx) => {
     const [row] = await tx<{ space_id: number }[]>`
-      update gallery_images set caption = ${c.caption}, blur = ${input.blur === true} where id = ${id} returning space_id`;
+      update gallery_images set caption = ${c.caption}, blur = ${input.blur === true},
+        secret = ${s.secret ?? tx`secret`}, secret_password = ${s.password === undefined ? tx`secret_password` : s.password}
+      where id = ${id} returning space_id`;
     if (!row) return false;
+    // 비밀번호가 바뀌었으면 전에 맞힌 사람도 다시 입력해야 한다
+    if (s.password !== undefined) await tx`delete from secret_unlocks where kind = 'gallery' and post_id = ${id}`;
     await tx`delete from gallery_image_logs where image_id = ${id} and log_id <> all(${logIds}::int[])`;
     if (logIds.length) {
       await tx`
@@ -176,7 +196,10 @@ export async function toggleGalleryReaction(id: number, key: string): Promise<Ga
   if (!found || (found.blur && !viewer.showBlurred) || !(await canViewItem(viewer, "gallery", id))) {
     return { error: "이미지를 찾을 수 없습니다." };
   }
-  await toggleReaction(sql, viewer.actorId, "gallery_image_id", id, key);
+  if (!(await canReadPost("gallery", id))) return { error: "이미지를 찾을 수 없습니다." };
+  const actor = await actingId(viewer);
+  if (actor === null) return { error: "요청이 너무 많습니다. 잠시 뒤에 다시 시도하세요." };
+  await toggleReaction(sql, actor, "gallery_image_id", id, key);
   refresh();
   return { ok: Date.now() };
 }

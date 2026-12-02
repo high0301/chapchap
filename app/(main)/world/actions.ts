@@ -8,6 +8,7 @@ import { sql } from "@/lib/db";
 import { checkSpace } from "@/lib/spaces";
 import { GALLERY_MAX_BYTES, normalizeGallery } from "@/lib/gallery-image";
 import { sniffImage } from "@/lib/image";
+import { readSecretForm } from "@/lib/secret";
 import { listWorldMemos, listWorldTemplates } from "@/lib/world";
 import { readFields, readShapes, searchTextOf } from "@/lib/world-fields";
 import {
@@ -148,10 +149,13 @@ export async function createWorldPost(rawSpaceId: number, _prev: WorldFormState,
   if (spaceId === null) return { error: "게시판을 찾을 수 없습니다." };
   const r = readForm(form);
   if ("error" in r) return { error: r.error };
+  const s = await readSecretForm(form);
+  if ("error" in s) return { error: s.error };
   const id = await sql.begin(async (tx) => {
     const [row] = await tx<{ id: number }[]>`
-      insert into world_posts (space_id, author_id, title, category_id, realm_id, importance)
-      values (${spaceId}, ${user.id}, ${r.title}, ${await categoryId(tx, spaceId, r.category)}, ${await realmId(tx, spaceId, r.realm)}, ${r.importance})
+      insert into world_posts (space_id, author_id, title, category_id, realm_id, importance, secret, secret_password)
+      values (${spaceId}, ${user.id}, ${r.title}, ${await categoryId(tx, spaceId, r.category)}, ${await realmId(tx, spaceId, r.realm)}, ${r.importance},
+        ${s.secret ?? false}, ${s.password ?? null})
       returning id`;
     const fields = await settle(tx, row.id, user.id, r.fields);
     await tx`
@@ -170,6 +174,8 @@ export async function updateWorldPost(id: number, _prev: WorldFormState, form: F
   if (!Number.isInteger(id)) return { error: "잘못된 요청입니다." };
   const r = readForm(form);
   if ("error" in r) return { error: r.error };
+  const s = await readSecretForm(form);
+  if ("error" in s) return { error: s.error };
   const ok = await sql.begin(async (tx) => {
     const [mine] = await tx<{ space_id: number }[]>`
       select space_id from world_posts where id = ${id} and author_id = ${user.id} for update`;
@@ -178,8 +184,11 @@ export async function updateWorldPost(id: number, _prev: WorldFormState, form: F
     await tx`
       update world_posts set title = ${r.title}, category_id = ${await categoryId(tx, mine.space_id, r.category)},
         realm_id = ${await realmId(tx, mine.space_id, r.realm)}, importance = ${r.importance},
-        fields = ${sql.json(fields)}, search_text = ${searchTextOf(r.title, fields)}, updated_at = now()
+        fields = ${sql.json(fields)}, search_text = ${searchTextOf(r.title, fields)},
+        secret = ${s.secret ?? tx`secret`}, secret_password = ${s.password === undefined ? tx`secret_password` : s.password}, updated_at = now()
       where id = ${id}`;
+    // 비밀번호가 바뀌었으면 전에 맞힌 사람도 다시 입력해야 한다
+    if (s.password !== undefined) await tx`delete from secret_unlocks where kind = 'world' and post_id = ${id}`;
     await setTags(tx, mine.space_id, id, r.tags);
     // 분류가 바뀌었으면 다른 분류의 글과의 연결은 여기서 빠진다.
     await setLinks(tx, id, r.links);

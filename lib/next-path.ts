@@ -11,8 +11,11 @@ export function safeNext(value: unknown): string {
   return value === "/" ? "/home" : value;
 }
 
-/** 로그인 화면 주소. 돌아갈 곳이 기본값(/home)이면 붙이지 않는다. */
+/**
+ * 로그인 화면 주소. 돌아갈 곳이 기본값(/home)이면 next 를 붙이지 않는다.
+ * ?login 은 공개 사이트에서도 "/" 가 홈으로 넘어가지 않고 로그인 화면을 열게 한다 (app/page.tsx).
+ */
 export function loginUrl(next: string | null | undefined) {
   const path = safeNext(next);
-  return path === "/home" ? "/" : `/?next=${encodeURIComponent(path)}`;
+  return path === "/home" ? "/?login" : `/?login&next=${encodeURIComponent(path)}`;
 }

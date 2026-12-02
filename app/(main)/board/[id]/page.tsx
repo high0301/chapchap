@@ -6,9 +6,11 @@ import { requireItemAccess } from "@/lib/spaces";
 import { getBoardPost, listBoardComments, listBoardMemos } from "@/lib/board";
 import { CHAT_FORMATS, parseChat, resolveSpeakers, speakersOf } from "@/lib/chat-parse";
 import { parseIdParam } from "@/lib/params";
+import { canReadPost, getSecretInfo } from "@/lib/secret";
 import { dayKey } from "@/lib/time";
 import { ButtonLink } from "@/app/components/button";
 import { PageShell, SpaceTitle } from "@/app/components/page-shell";
+import { LockMark, SecretGate } from "@/app/components/secret";
 import { ReadOnlyProvider } from "@/app/components/read-only";
 import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
 import { AnnotatedChat } from "./annotated-chat";
@@ -59,6 +61,11 @@ async function Post({
   // 메모 알림을 눌러 ?memo=<id> 로 들어오면 그 메모를 열어 둔다.
   const memoParam = (await searchParams).memo;
   const openMemoId = typeof memoParam === "string" && /^\d{1,9}$/.test(memoParam) ? Number(memoParam) : null;
+  // 읽을 수 없는 비밀글이면 내용을 불러오지 않는다
+  if (!(await canReadPost("board", id))) {
+    const [info, spaceId] = await Promise.all([getSecretInfo("board", id), getBoardPost(id).then((p) => p?.spaceId)]);
+    return <SecretGate kind="board" id={id} hasPassword={!!info?.hasPassword} backHref={spaceId ? `/board?s=${spaceId}` : "/board"} />;
+  }
   const [post, comments, memos] = await Promise.all([getBoardPost(id), listBoardComments(id), listBoardMemos(id)]);
   if (!post) notFound();
 
@@ -76,7 +83,10 @@ async function Post({
             {post.category.name}
           </Link>
         )}
-        <h2 className="mt-1 text-xl font-semibold">{post.title}</h2>
+        <h2 className="mt-1 text-xl font-semibold">
+          {post.secret && <LockMark className="mr-1.5 text-muted" />}
+          {post.title}
+        </h2>
         {post.tags.length > 0 && (
           <ul className="mt-2 flex flex-wrap gap-1.5 text-[12px]">
             {post.tags.map((t) => (

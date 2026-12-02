@@ -5,6 +5,9 @@ import { canView, requireViewer } from "@/lib/auth";
 import { requireItemAccess } from "@/lib/spaces";
 import { getLog, listBookmarkedPosts, listCharacterImages, listLogGallery, listPosts, maxRev } from "@/lib/data";
 import { parseIdParam } from "@/lib/params";
+import type { GalleryLogRef } from "@/lib/types";
+import { canReadPost, getSecretAccess, getSecretInfo, SECRET_TITLE } from "@/lib/secret";
+import { SecretGate } from "@/app/components/secret";
 import { Room } from "./room";
 import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
 import { MemberOnly } from "@/app/components/member-only";
@@ -22,8 +25,22 @@ async function RoomLoader({ params }: { params: Promise<{ id: string }> }) {
   const viewer = await requireViewer("log");
   const id = parseIdParam((await params).id);
   await requireItemAccess(viewer, "log", id);
-  const log = await getLog(id);
-  if (!log) notFound();
+  // 읽을 수 없는 비밀 로그면 내용을 불러오지 않는다
+  if (!(await canReadPost("log", id))) {
+    const [info, locked] = await Promise.all([getSecretInfo("log", id), getLog(id)]);
+    if (!locked) notFound();
+    return (
+      <div className="flex flex-1 flex-col justify-center px-5">
+        <SecretGate kind="log" id={id} hasPassword={!!info?.hasPassword} backHref={`/log?s=${locked.spaceId}`} />
+      </div>
+    );
+  }
+  const found = await getLog(id);
+  if (!found) notFound();
+  // 앞뒤로 이어진 로그 중 읽을 수 없는 비밀 로그는 제목을 가린다
+  const { canRead } = await getSecretAccess();
+  const hide = (l: GalleryLogRef | null) => (l && !canRead("log", l.id, !!l.secret) ? { ...l, title: SECRET_TITLE } : l);
+  const log = { ...found, prev: hide(found.prev), next: hide(found.next) };
 
   // rev 를 글 목록보다 "먼저" 읽는다. 그 사이에 올라온 글은 목록에 있든 없든
   // rev 가 더 크므로 클라이언트의 첫 재동기화에서 반드시 받아진다.
@@ -48,7 +65,7 @@ async function RoomLoader({ params }: { params: Promise<{ id: string }> }) {
           initialRev={rev}
           initialHasMore={hasMore}
           initialBookmarks={bookmarks}
-          gallery={gallery}
+          gallery={gallery.filter((g) => canRead("gallery", g.id, g.secret))}
           canViewGallery={canView(viewer, "gallery")}
         />
       </ReadOnlyProvider>

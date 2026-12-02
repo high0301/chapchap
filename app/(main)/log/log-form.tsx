@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Avatar } from "@/app/components/avatar";
 import { Button, ButtonLink } from "@/app/components/button";
 import { FieldLabel, FormError, TextField } from "@/app/components/field";
+import { SecretFields } from "@/app/components/secret";
 import type { CharacterWithOwner, GalleryLogRef, LogCategory, StandingSide } from "@/lib/types";
 import { LogPicker } from "../gallery/log-picker";
 import { TagPicker } from "../gallery/tag-picker";
@@ -25,6 +26,8 @@ type Props = {
     sides?: Record<number, StandingSide | null>;
     category?: string | null;
     prevLogId?: number | null;
+    secret?: boolean;
+    hasPassword?: boolean;
   };
   submitLabel: string;
   cancelHref: string;
@@ -146,6 +149,8 @@ export function LogForm({ action, characters, logs, categories, myUserId, initia
           onChange={(ids) => setPrevLogId(ids.at(-1) ?? null)}
         />
       </div>
+
+      <SecretFields initialSecret={initial.secret} hasPassword={initial.hasPassword} />
 
       <div className="flex items-center gap-3">
         <Button type="submit" variant="solid" disabled={pending}>

@@ -2,6 +2,7 @@ import { sql } from "@/lib/db";
 import { anySection, HttpError, parseId, viewerRoute } from "@/lib/http";
 import { assertItemAccess } from "@/lib/spaces";
 import { renderGallery } from "@/lib/gallery-image";
+import { canReadPost } from "@/lib/secret";
 import { GALLERY_WIDTHS } from "@/lib/types";
 
 // 갤러리 이미지 한 장(gallery_photos). 올린 뒤에는 바뀌지 않으므로 id 만으로 오래 캐시한다. ?w= 너비
@@ -16,9 +17,11 @@ export const GET = viewerRoute<RouteContext<"/api/gallery/[photoId]">>(anySectio
   await assertItemAccess(viewer, "galleryPhoto", id);
 
   const w = new URL(req.url).searchParams.get("w");
-  const [row] = await sql<{ image: Buffer; blur: boolean }[]>`
-    select p.image, g.blur from gallery_photos p join gallery_images g on g.id = p.image_id where p.id = ${id}`;
+  const [row] = await sql<{ image: Buffer; blur: boolean; image_id: number }[]>`
+    select p.image, g.blur, g.id as image_id from gallery_photos p join gallery_images g on g.id = p.image_id where p.id = ${id}`;
   if (!row || (row.blur && !viewer.showBlurred)) throw new HttpError(404, "Not found");
+  // 읽을 수 없는 비밀 게시물의 이미지는 주지 않는다
+  if (!(await canReadPost("gallery", row.image_id))) throw new HttpError(404, "Not found");
 
   let body: Buffer = row.image;
   if (w !== null) {

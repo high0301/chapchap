@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { requireViewer } from "@/lib/auth";
 import { listBoardCategories, listBoardPosts, listBoardTags } from "@/lib/board";
+import { maskSecret, SECRET_TITLE } from "@/lib/secret";
 import { CHAT_FORMATS } from "@/lib/chat-parse";
 import { cx } from "@/lib/cx";
 import { dayKey } from "@/lib/time";
@@ -13,6 +14,7 @@ import { PageShell, SpaceTitle } from "@/app/components/page-shell";
 import { resolveSpace, resolveViewerSpace } from "@/lib/spaces";
 import { MemberOnly } from "@/app/components/member-only";
 import { ReadOnlyProvider } from "@/app/components/read-only";
+import { LockMark } from "@/app/components/secret";
 import { addBoardCategory, deleteBoardCategory, renameBoardCategory, renameBoardTag } from "./actions";
 
 export default function BoardPage({ searchParams }: PageProps<"/board">) {
@@ -60,7 +62,11 @@ async function PostList({ searchParams }: { searchParams: Promise<Record<string,
   // ?category= / ?tag= 로 들어오면 거른다. 둘을 함께 쓸 수도 있다.
   const category = categories.find((c) => c.id === idParam(sp.category));
   const tag = tags.find((t) => t.id === idParam(sp.tag));
-  const posts = await listBoardPosts(space.id, { categoryId: category?.id, tagId: tag?.id });
+  const posts = await maskSecret("board", await listBoardPosts(space.id, { categoryId: category?.id, tagId: tag?.id }), () => ({
+    title: SECRET_TITLE,
+    tags: [],
+    memoCount: 0,
+  }));
   const tagHref = (tagId: number | null) => {
     const q = new URLSearchParams({ s: String(space.id) });
     if (category) q.set("category", String(category.id));
@@ -104,7 +110,8 @@ async function PostList({ searchParams }: { searchParams: Promise<Record<string,
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm">
                     {p.category && <span className="mr-2 rounded-md bg-wash px-1.5 py-0.5 text-[11px] font-medium text-ink-soft">{p.category.name}</span>}
-                    <span>{p.title}</span>
+                    {p.secret && <LockMark className="mr-1.5 text-muted" />}
+                    <span className={cx(p.locked && "text-muted")}>{p.title}</span>
                     {p.commentCount > 0 && <span className="ml-2 text-xs text-muted tabular-nums">[{p.commentCount}]</span>}
                   </p>
                   <p className="mt-0.5 truncate text-[11px] text-muted tabular-nums">

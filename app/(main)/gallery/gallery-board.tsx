@@ -26,6 +26,7 @@ import {
 } from "@/lib/types";
 import { ReactionBar } from "@/app/components/reaction-bar";
 import { useReadOnly } from "@/app/components/read-only";
+import { LockMark, SecretFields, SecretGate, type SecretInput } from "@/app/components/secret";
 import {
   addGalleryImage,
   addGalleryPhoto,
@@ -161,7 +162,13 @@ export function GalleryBoard({ spaceId, images, logs, tags, meId, filter, tagFil
       ) : (
         // 원본 비율을 살려 세로로 흘러가는 벽돌 배치
         <ul ref={ref} className="mt-10 columns-2 gap-4 sm:columns-3 xl:columns-4">
-          {shown.map((img) => (
+          {shown.map((img) =>
+            img.locked ? (
+              // 읽을 수 없는 비밀 게시물: 이미지 대신 자물쇠 칸 (비밀번호가 있으면 여기서 연다)
+              <li key={img.id} data-card={img.id} className="mb-4 break-inside-avoid box-soft overflow-hidden bg-paper">
+                <SecretGate kind="gallery" id={img.id} hasPassword={img.hasPassword} compact />
+              </li>
+            ) : (
             // 반응 줄은 버튼 안에 넣을 수 없어서, 카드 모양은 바깥 칸에 두고 버튼과 반응 줄을 나란히 담는다.
             <li
               key={img.id}
@@ -176,9 +183,14 @@ export function GalleryBoard({ spaceId, images, logs, tags, meId, filter, tagFil
                 className="block w-full text-left"
               >
                 <CardCover image={img} />
-                {(img.caption || img.logs.length > 0 || img.tags.length > 0) && (
+                {(img.secret || img.caption || img.logs.length > 0 || img.tags.length > 0) && (
                   <div className="px-3 py-2.5">
-                    {img.caption && <p className="line-clamp-2 text-[13px] leading-snug">{img.caption}</p>}
+                    {(img.secret || img.caption) && (
+                      <p className="line-clamp-2 text-[13px] leading-snug">
+                        {img.secret && <LockMark className="mr-1.5 text-muted" />}
+                        {img.caption}
+                      </p>
+                    )}
                     {img.logs.length > 0 && (
                       <p className="mt-0.5 truncate text-[11px] text-muted">
                         {img.logs.map((l) => l.title ?? "무제").join(" · ")}
@@ -199,7 +211,8 @@ export function GalleryBoard({ spaceId, images, logs, tags, meId, filter, tagFil
                 }}
               />
             </li>
-          ))}
+            ),
+          )}
         </ul>
       )}
 
@@ -331,6 +344,8 @@ function UploadForm({ spaceId, logs, tags, initialLogs }: { spaceId: number; log
   const [progress, setProgress] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const initialRef = useRef(initialLogs);
+  // 올리고 나면 비밀글 칸도 처음 상태로 돌린다
+  const [uploaded, setUploaded] = useState(0);
 
   function submit(form: HTMLFormElement) {
     if (files.length === 0) return setError("이미지를 고르세요.");
@@ -365,6 +380,7 @@ function UploadForm({ spaceId, logs, tags, initialLogs }: { spaceId: number; log
       picked.clear();
       setTagged(initialRef.current);
       setTagNames([]);
+      setUploaded((n) => n + 1);
     });
   }
 
@@ -407,6 +423,7 @@ function UploadForm({ spaceId, logs, tags, initialLogs }: { spaceId: number; log
           <FieldHint>PNG · JPG · WEBP · GIF · 한 장당 {GALLERY_MAX_MB}MB</FieldHint>
         </label>
         <BlurCheckbox name="blur" />
+        <SecretFields key={uploaded} />
         <div>
           <FieldLabel>
             이어진 로그 <span className="tabular-nums">{tagged.length}</span>
@@ -564,6 +581,9 @@ function EditPanel({
   const [tagged, setTagged] = useState(() => image.logs.map((l) => l.id));
   const [tagNames, setTagNames] = useState(() => image.tags.map((t) => t.name));
   const [blur, setBlur] = useState(image.blur);
+  const [secret, setSecret] = useState<SecretInput>({ secret: image.secret, password: "", clear: false });
+  // 저장하면 비밀번호 칸을 비운다
+  const [saved, setSaved] = useState(0);
   const [photoProgress, setPhotoProgress] = useState<string | null>(null);
   const [error, setError] = useState<string>();
   const [confirming, setConfirming] = useState(false);
@@ -577,7 +597,9 @@ function EditPanel({
     tagged.some((id) => !image.logs.some((l) => l.id === id)) ||
     tagNames.length !== image.tags.length ||
     tagNames.some((n) => !image.tags.some((t) => t.name === n)) ||
-    blur !== image.blur;
+    blur !== image.blur ||
+    secret.secret !== image.secret ||
+    (secret.secret && (secret.password !== "" || secret.clear));
 
   function addPhotos(list: File[]) {
     const room = GALLERY_PHOTOS_MAX - image.photos.length;
@@ -664,6 +686,7 @@ function EditPanel({
             </div>
           )}
           <BlurCheckbox checked={blur} onChange={setBlur} />
+          <SecretFields key={saved} initialSecret={secret.secret} hasPassword={image.hasPassword} onChange={setSecret} />
           <label className="block">
             <FieldLabel>설명</FieldLabel>
             <input
@@ -700,8 +723,12 @@ function EditPanel({
               disabled={!dirty || pending}
               onClick={() =>
                 start(async () => {
-                  const res = await updateGalleryImage(image.id, { caption, logIds: tagged, tags: tagNames, blur });
+                  const res = await updateGalleryImage(image.id, { caption, logIds: tagged, tags: tagNames, blur, secret });
                   setError(res.error);
+                  if (!res.error) {
+                    setSecret((s) => ({ ...s, password: "", clear: false }));
+                    setSaved((n) => n + 1);
+                  }
                 })
               }
             >

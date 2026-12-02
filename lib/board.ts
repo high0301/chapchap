@@ -6,7 +6,7 @@ import type { BoardCategory, BoardComment, BoardMemo, BoardPost, BoardPostSummar
 // 아카이브 조회. 로그인한 사용자 모두가 볼 수 있고, 수정 권한은 각 액션에서 확인한다.
 
 const summaryColumns = () => sql`
-  p.id, p.space_id as "spaceId", p.title, p.format, p.author_id as "authorId", u.display_name as "authorName",
+  p.id, p.space_id as "spaceId", p.title, p.format, p.secret, p.author_id as "authorId", u.display_name as "authorName",
   to_char(p.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as "createdAt",
   (select count(*)::int from board_comments c where c.post_id = p.id) as "commentCount",
   (select count(*)::int from board_memos m where m.post_id = p.id) as "memoCount",

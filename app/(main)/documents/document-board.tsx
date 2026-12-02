@@ -3,12 +3,13 @@
 import { startTransition, useActionState, useState, useTransition } from "react";
 import Link from "next/link";
 import { Spinner } from "@/app/components/spinner";
-import { Button } from "@/app/components/button";
+import { Button, ButtonLink } from "@/app/components/button";
 import { ConfirmDialog } from "@/app/components/confirm-dialog";
 import { EmptyState } from "@/app/components/empty-state";
 import { AutoTextarea } from "@/app/components/auto-textarea";
 import { FieldHint, FieldLabel, FormError } from "@/app/components/field";
 import { useReadOnly } from "@/app/components/read-only";
+import { LockMark, SecretFields } from "@/app/components/secret";
 import { cx } from "@/lib/cx";
 import { dayKey } from "@/lib/time";
 import { DOCUMENT_MAX_BYTES, DOCUMENT_TITLE_MAX, type DocumentItem } from "@/lib/types";
@@ -83,6 +84,7 @@ function UploadForm({ spaceId }: { spaceId: number }) {
       className="flex flex-wrap items-end gap-6 box-soft p-5"
     >
       <UploadFields key={state.ok} pending={pending} />
+      <SecretFields key={state.ok} className="w-full" />
       <div className="flex items-center gap-3">
         <FormError>{sizeError ?? state.error}</FormError>
         <Button type="submit" variant="solid" disabled={pending} aria-busy={pending}>
@@ -149,6 +151,7 @@ function WriteForm({ spaceId }: { spaceId: number }) {
           className="mt-2 w-full rounded-lg bg-wash/40 p-3 text-sm leading-7 focus:ring-2 focus:ring-ring/30"
         />
       </label>
+      <SecretFields className="mt-6" />
       <div className="mt-4 flex items-center justify-end gap-3">
         <FormError>{state.error}</FormError>
         <Button type="submit" variant="solid" disabled={pending} aria-busy={pending}>
@@ -168,16 +171,24 @@ function DocumentRow({ doc, mine }: { doc: DocumentItem; mine: boolean }) {
   return (
     <li className="flex items-center gap-4 -mx-3 rounded-lg px-3 transition-colors hover:bg-wash py-3">
       <Link href={`/documents/${doc.id}`} className="group min-w-0 flex-1">
-        <p className="truncate text-sm">{doc.title}</p>
+        <p className={cx("truncate text-sm", doc.locked && "text-muted")}>
+          {doc.secret && <LockMark className="mr-1.5 text-muted" />}
+          {doc.title}
+        </p>
         <p className="mt-0.5 text-[11px] text-muted tabular-nums">
           {dayKey(doc.createdAt)} · {doc.uploaderName ?? "알 수 없음"} · {formatBytes(doc.size)}
         </p>
       </Link>
       {error && <p className="text-xs text-danger">{error}</p>}
       {mine && (
-        <Button size="sm" variant="subtle" onClick={() => setConfirming(true)}>
-          삭제
-        </Button>
+        <>
+          <ButtonLink href={`/documents/${doc.id}/edit`} size="sm" variant="subtle">
+            수정
+          </ButtonLink>
+          <Button size="sm" variant="subtle" onClick={() => setConfirming(true)}>
+            삭제
+          </Button>
+        </>
       )}
       <ConfirmDialog
         open={confirming}

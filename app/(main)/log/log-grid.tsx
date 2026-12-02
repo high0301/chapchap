@@ -7,6 +7,7 @@ import { Clock3, MessageSquareText } from "lucide-react";
 import { playPageFlip } from "@/lib/sfx";
 import { formatShort } from "@/lib/time";
 import type { LogCard } from "@/lib/types";
+import { LockMark } from "@/app/components/secret";
 
 export function LogGrid({ logs }: { logs: LogCard[] }) {
   const ref = useRef<HTMLUListElement>(null);
@@ -39,7 +40,8 @@ export function LogGrid({ logs }: { logs: LogCard[] }) {
           >
             <LogDate iso={log.logDate} category={log.category?.name ?? null} />
             <div className="flex min-h-0 flex-1 flex-col px-4 pt-3 pb-3.5">
-              <p className="line-clamp-3 text-[15px] leading-snug font-semibold">
+              <p className={`line-clamp-3 text-[15px] leading-snug font-semibold ${log.locked ? "text-muted" : ""}`}>
+                {log.secret && <LockMark className="mr-1.5 text-muted" />}
                 {log.title ?? <span className="font-normal text-muted">무제</span>}
               </p>
               <div className="mt-auto flex items-center justify-between gap-2 text-[11px] text-muted tabular-nums">

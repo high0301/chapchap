@@ -2,6 +2,7 @@ import { sql } from "@/lib/db";
 import { HttpError, parseId, viewerRoute } from "@/lib/http";
 import { assertItemAccess } from "@/lib/spaces";
 import { renderGallery } from "@/lib/gallery-image";
+import { canReadPost } from "@/lib/secret";
 import { GALLERY_WIDTHS } from "@/lib/types";
 
 // WORLD 이미지 한 장(world_images). 올린 뒤에는 바뀌지 않으므로 id 만으로 오래 캐시한다. ?w= 너비
@@ -15,8 +16,10 @@ export const GET = viewerRoute<RouteContext<"/api/world/images/[imageId]">>("wor
   await assertItemAccess(viewer, "worldImage", id);
 
   const w = new URL(req.url).searchParams.get("w");
-  const [row] = await sql<{ image: Buffer }[]>`select image from world_images where id = ${id}`;
+  const [row] = await sql<{ image: Buffer; post_id: number | null }[]>`select image, post_id from world_images where id = ${id}`;
   if (!row) throw new HttpError(404, "Not found");
+  // 읽을 수 없는 비밀글의 이미지는 주지 않는다
+  if (row.post_id !== null && !(await canReadPost("world", row.post_id))) throw new HttpError(404, "Not found");
 
   let body: Buffer = row.image;
   if (w !== null) {

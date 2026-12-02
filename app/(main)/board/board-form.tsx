@@ -3,6 +3,7 @@
 import { useActionState, useDeferredValue, useMemo, useState } from "react";
 import { Button, ButtonLink } from "@/app/components/button";
 import { FieldHint, FieldLabel, FormError } from "@/app/components/field";
+import { SecretFields } from "@/app/components/secret";
 import { cx } from "@/lib/cx";
 import {
   CHAT_FORMATS,
@@ -26,6 +27,8 @@ type Initial = {
   speakers: ChatSpeaker[];
   category: string | null;
   tags: string[];
+  secret?: boolean;
+  hasPassword?: boolean;
 };
 
 export function BoardForm({
@@ -204,6 +207,8 @@ export function BoardForm({
           </ul>
         </section>
       )}
+
+      <SecretFields className="mt-8" initialSecret={initial.secret} hasPassword={initial.hasPassword} />
 
       <div className="mt-10 flex flex-wrap items-center gap-3">
         <Button type="submit" variant="solid" disabled={pending || messageCount === 0}>

@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { getViewer } from "@/lib/auth";
+import { getViewer, isAnonymous } from "@/lib/auth";
 import { menuTarget } from "@/lib/site-settings-shared";
 import { canViewSpace, defaultSpaces, listSpaces, spaceHref, spaceName } from "@/lib/spaces";
 import { listCustomEmojis } from "@/lib/emojis";
@@ -9,6 +9,7 @@ import { CustomEmojiSeed } from "@/app/components/custom-emoji-store";
 import { EmojiAutocomplete } from "@/app/components/emoji-autocomplete";
 import { MemberOnly } from "@/app/components/member-only";
 import { logout } from "../actions";
+import { LoginLink } from "./login-link";
 import { NavLinks, NavLinksView } from "./nav-links";
 import { PushToggle } from "./push-toggle";
 import { SoundToggle } from "./sound-toggle";
@@ -70,14 +71,9 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
         </Suspense>
         <SoundToggle />
         <div className="my-1.5 h-px bg-border" aria-hidden />
-        {/* 방문자도 같은 동작으로 나간다 (방문자 접속을 끊는다) */}
-        <form action={logout}>
-          <button className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-muted transition-colors hover:bg-secondary hover:text-danger">
-            <Suspense fallback="Logout">
-              <MemberOnly visitor="Exit">Logout</MemberOnly>
-            </Suspense>
-          </button>
-        </form>
+        <Suspense fallback={<LogoutButton>Logout</LogoutButton>}>
+          <SignInOut />
+        </Suspense>
       </SubMenu>
 
       {/* 본문: 떠 있는 사이드바만큼 여백을 둔다 (모바일 위 5.5rem, 데스크톱 왼쪽 13rem) */}
@@ -122,6 +118,27 @@ function NavSkeleton() {
         <span key={i} className="h-7 w-16 rounded-lg bg-wash/60 md:h-10 md:w-auto" />
       ))}
     </div>
+  );
+}
+
+/**
+ * 공개 사이트에 그냥 들어온 사람에게는 로그인 화면으로 가는 Login 버튼을,
+ * 회원·방문자에게는 Logout/Exit 버튼을 보여 준다. (방문자도 같은 동작으로 나간다: 방문자 접속을 끊는다)
+ */
+async function SignInOut() {
+  const viewer = await getViewer();
+  if (isAnonymous(viewer)) return <LoginLink className={`${SUB_MENU_BUTTON} hover:text-ink`} />;
+  return <LogoutButton>{viewer?.kind === "visitor" ? "Exit" : "Logout"}</LogoutButton>;
+}
+
+const SUB_MENU_BUTTON =
+  "flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-muted transition-colors hover:bg-secondary";
+
+function LogoutButton({ children }: { children: React.ReactNode }) {
+  return (
+    <form action={logout}>
+      <button className={`${SUB_MENU_BUTTON} hover:text-danger`}>{children}</button>
+    </form>
   );
 }
 

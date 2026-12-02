@@ -4,8 +4,11 @@ import { listGalleryImages, listGalleryTags, listLogRefs } from "@/lib/data";
 import { EmptyState } from "@/app/components/empty-state";
 import { PageShell, SpaceTitle } from "@/app/components/page-shell";
 import { resolveViewerSpace } from "@/lib/spaces";
+import type { GalleryLogRef } from "@/lib/types";
+import { getSecretAccess, SECRET_TITLE, secretPostsEnabled } from "@/lib/secret";
 import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
 import { ReadOnlyProvider } from "@/app/components/read-only";
+import { SecretEnabledProvider } from "@/app/components/secret";
 import { GalleryBoard } from "./gallery-board";
 
 export default function GalleryPage({ searchParams }: PageProps<"/gallery">) {
@@ -23,26 +26,38 @@ async function Board({ searchParams }: { searchParams: Promise<Record<string, st
   const sp = await searchParams;
   const space = await resolveViewerSpace(viewer, "gallery", sp.s);
   if (!space) return <EmptyState>갤러리 게시판이 없습니다. Settings 의 메뉴에서 만들 수 있습니다.</EmptyState>;
-  const [logs, tags] = await Promise.all([listLogRefs(), listGalleryTags(space.id)]);
+  const [allLogs, tags, { canRead }] = await Promise.all([listLogRefs(), listGalleryTags(space.id), getSecretAccess()]);
+  // 읽을 수 없는 비밀 로그는 제목을 가린다
+  const hide = (l: GalleryLogRef) => (canRead("log", l.id, !!l.secret) ? l : { ...l, title: SECRET_TITLE });
+  const logs = allLogs.map(hide);
   // ?log= 로 들어오면 그 로그에 이어진 이미지만, ?tag= 로 들어오면 그 태그가 붙은 이미지만 보여 준다.
   const filter = typeof sp.log === "string" && /^\d{1,9}$/.test(sp.log) ? logs.find((l) => l.id === Number(sp.log)) : undefined;
   const tagFilter =
     !filter && typeof sp.tag === "string" && /^\d{1,9}$/.test(sp.tag) ? tags.find((t) => t.id === Number(sp.tag)) : undefined;
   // 가리기(미리보기 필터)를 볼 수 없는 방문자에게는 그 게시물을 아예 빼고 보여 준다.
-  const images = await listGalleryImages(space.id, { logId: filter?.id, tagId: tagFilter?.id, hideBlurred: !viewer.showBlurred });
+  // 읽을 수 없는 비밀 게시물은 이미지·설명·로그·태그·반응을 비우고 자물쇠 칸으로 보인다
+  const images = (
+    await listGalleryImages(space.id, { logId: filter?.id, tagId: tagFilter?.id, hideBlurred: !viewer.showBlurred })
+  ).map((i) =>
+    canRead("gallery", i.id, i.secret)
+      ? { ...i, logs: i.logs.map(hide), locked: false }
+      : { ...i, caption: null, photos: [], logs: [], tags: [], reactions: [], locked: true },
+  );
   return (
     <ResetOnNavigate>
       <ReadOnlyProvider value={viewer.readOnly}>
-        <GalleryBoard
-          key={space.id}
-          spaceId={space.id}
-          images={images}
-          logs={logs}
-          tags={tags}
-          meId={viewer.actorId}
-          filter={filter ?? null}
-          tagFilter={tagFilter ?? null}
-        />
+        <SecretEnabledProvider value={await secretPostsEnabled()}>
+          <GalleryBoard
+            key={space.id}
+            spaceId={space.id}
+            images={images}
+            logs={logs}
+            tags={tags}
+            meId={viewer.actorId}
+            filter={filter ?? null}
+            tagFilter={tagFilter ?? null}
+          />
+        </SecretEnabledProvider>
       </ReadOnlyProvider>
     </ResetOnNavigate>
   );

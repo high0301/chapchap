@@ -115,9 +115,10 @@ export async function listLogs(spaceId: number, categoryId?: number): Promise<Lo
       post_count: number;
       last_post_at: Date | null;
       category: LogCategory | null;
+      secret: boolean;
     }[]
   >`
-    select l.id, l.title, to_char(l.log_date, 'YYYY-MM-DD') as log_date,
+    select l.id, l.title, l.secret, to_char(l.log_date, 'YYYY-MM-DD') as log_date,
       (select count(*)::int from posts p where p.log_id = l.id and p.deleted_at is null) as post_count,
       (select max(p.created_at) from posts p where p.log_id = l.id and p.deleted_at is null) as last_post_at,
       ${logCategoryColumn()} as category
@@ -132,6 +133,7 @@ export async function listLogs(spaceId: number, categoryId?: number): Promise<Lo
     postCount: r.post_count,
     lastPostAt: r.last_post_at?.toISOString() ?? null,
     category: r.category,
+    secret: r.secret,
   }));
 }
 
@@ -147,6 +149,8 @@ export type LogDetail = {
   title: string | null;
   logDate: string;
   createdBy: number | null;
+  /** 비밀글 */
+  secret: boolean;
   /** side: 스탠딩이 서는 쪽. null 이면 보는 사람 기준(내 캐릭터 오른쪽) */
   characters: (CharacterWithOwner & { side: StandingSide | null })[];
   category: LogCategory | null;
@@ -163,16 +167,17 @@ export async function getLog(id: number): Promise<LogDetail | null> {
       title: string | null;
       log_date: string;
       created_by: number | null;
+      secret: boolean;
       category: LogCategory | null;
       prev: GalleryLogRef | null;
       next: GalleryLogRef | null;
     }[]
   >`
-    select l.id, l.space_id, l.title, to_char(l.log_date, 'YYYY-MM-DD') as log_date, l.created_by,
+    select l.id, l.space_id, l.title, to_char(l.log_date, 'YYYY-MM-DD') as log_date, l.created_by, l.secret,
       ${logCategoryColumn()} as category,
-      (select json_build_object('id', p.id, 'title', p.title, 'logDate', to_char(p.log_date, 'YYYY-MM-DD'))
+      (select json_build_object('id', p.id, 'title', p.title, 'logDate', to_char(p.log_date, 'YYYY-MM-DD'), 'secret', p.secret)
         from logs p where p.id = l.prev_log_id) as prev,
-      (select json_build_object('id', n.id, 'title', n.title, 'logDate', to_char(n.log_date, 'YYYY-MM-DD'))
+      (select json_build_object('id', n.id, 'title', n.title, 'logDate', to_char(n.log_date, 'YYYY-MM-DD'), 'secret', n.secret)
         from logs n where n.prev_log_id = l.id) as next
     from logs l where l.id = ${id}`;
   if (!log) return null;
@@ -190,6 +195,7 @@ export async function getLog(id: number): Promise<LogDetail | null> {
     title: log.title,
     logDate: log.log_date,
     createdBy: log.created_by,
+    secret: log.secret,
     characters: chars.map((r) => ({ ...toCharacterRef(r), ownerId: r.owner_id, ownerName: r.owner_name, side: r.side })),
     category: log.category,
     prev: log.prev,
@@ -427,15 +433,17 @@ export async function listGalleryImages(
       logs: GalleryLogRef[];
       tags: GalleryTag[];
       reactions: GalleryItem["reactions"];
+      secret: boolean;
+      has_password: boolean;
     }[]
   >`
-    select g.id, g.caption, g.blur, g.uploaded_by, u.display_name as uploader_name, g.created_at,
+    select g.id, g.caption, g.blur, g.secret, g.secret_password is not null as has_password, g.uploaded_by, u.display_name as uploader_name, g.created_at,
       coalesce((
         select json_agg(json_build_object('id', p.id, 'width', p.width, 'height', p.height) order by p.position, p.id)
         from gallery_photos p where p.image_id = g.id
       ), '[]'::json) as photos,
       coalesce((
-        select json_agg(json_build_object('id', l.id, 'title', l.title, 'logDate', to_char(l.log_date, 'YYYY-MM-DD'))
+        select json_agg(json_build_object('id', l.id, 'title', l.title, 'logDate', to_char(l.log_date, 'YYYY-MM-DD'), 'secret', l.secret)
                         order by l.log_date desc, l.id desc)
         from gallery_image_logs gl join logs l on l.id = gl.log_id
         where gl.image_id = g.id
@@ -463,13 +471,15 @@ export async function listGalleryImages(
     logs: r.logs,
     tags: r.tags,
     reactions: r.reactions,
+    secret: r.secret,
+    hasPassword: r.has_password,
   }));
 }
 
 /** 로그 화면 제목 옆에 쌓아 둘 섬네일. 먼저 이어 둔 것이 맨 위. hideBlurred 면 가린 게시물을 뺀다. */
 export async function listLogGallery(logId: number, hideBlurred = false): Promise<GalleryThumb[]> {
   return sql<GalleryThumb[]>`
-    select g.id, g.caption, g.blur,
+    select g.id, g.caption, g.blur, g.secret,
       coalesce((
         select json_agg(json_build_object('id', p.id, 'width', p.width, 'height', p.height) order by p.position, p.id)
         from gallery_photos p where p.image_id = g.id
@@ -482,7 +492,7 @@ export async function listLogGallery(logId: number, hideBlurred = false): Promis
 /** 고를 로그 목록. spaceId 를 주면 그 게시판 로그만 (앞 로그 고르기), 없으면 전부 (갤러리에서 이어 붙이기) */
 export async function listLogRefs(spaceId?: number): Promise<GalleryLogRef[]> {
   return sql<GalleryLogRef[]>`
-    select id, title, to_char(log_date, 'YYYY-MM-DD') as "logDate" from logs
+    select id, title, to_char(log_date, 'YYYY-MM-DD') as "logDate", secret from logs
     ${spaceId !== undefined ? sql`where space_id = ${spaceId}` : sql``}
     order by log_date desc, id desc`;
 }
@@ -496,7 +506,7 @@ export async function listGalleryTags(spaceId: number): Promise<GalleryTag[]> {
 
 // 모듈을 읽을 때 sql`` 을 부르면 그 자리에서 DB 연결을 만들어, DATABASE_URL 이 없는 빌드가 실패한다. 쿼리할 때 만든다.
 const documentColumns = () => sql`
-  d.id, d.space_id as "spaceId", d.title, case when substring(d.file from 1 for 5) = '%PDF-'::bytea then 'pdf' else 'txt' end as kind, d.size, d.uploaded_by as "uploaderId", u.display_name as "uploaderName",
+  d.id, d.space_id as "spaceId", d.title, d.secret, d.secret_password is not null as "hasPassword", case when substring(d.file from 1 for 5) = '%PDF-'::bytea then 'pdf' else 'txt' end as kind, d.size, d.uploaded_by as "uploaderId", u.display_name as "uploaderName",
   to_char(d.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as "createdAt"`;
 
 /** 한 문서 게시판(spaceId)에 올린 PDF·txt 목록 (파일 내용은 빼고). 최근에 올린 순. */

@@ -5,6 +5,7 @@ import { HttpError, json, optionalId, parseId, readJson, route, viewerRoute } fr
 import { assertItemAccess } from "@/lib/spaces";
 import { createPost, validateBody } from "@/lib/posts";
 import { notifyNewPost } from "@/lib/push";
+import { canReadPost } from "@/lib/secret";
 
 type Ctx = RouteContext<"/api/logs/[id]/posts">;
 
@@ -19,6 +20,8 @@ async function logIdFrom(ctx: Ctx) {
 export const GET = viewerRoute<Ctx>("log", async (req, viewer, ctx) => {
   const logId = await logIdFrom(ctx);
   await assertItemAccess(viewer, "log", logId);
+  // 읽을 수 없는 비밀 로그
+  if (!(await canReadPost("log", logId))) throw new HttpError(404, "로그를 찾을 수 없습니다.");
   const params = new URL(req.url).searchParams;
 
   const since = params.get("since");

@@ -136,7 +136,7 @@ export function normalizeTag(raw: string) {
   return raw.replace(/\s+/g, " ").trim().replace(/^#+\s*/, "");
 }
 
-export type GalleryLogRef = { id: number; title: string | null; logDate: string };
+export type GalleryLogRef = { id: number; title: string | null; logDate: string; secret?: boolean };
 
 export type GalleryTag = { id: number; name: string };
 
@@ -146,12 +146,18 @@ export type LogCategory = { id: number; name: string };
 export const LOG_CATEGORY_MAX = 20;
 
 /** 로그 목록 카드: 요약 + 카테고리 */
-export type LogCard = LogSummary & { category: LogCategory | null };
+export type LogCard = LogSummary & {
+  category: LogCategory | null;
+  /** 비밀글 */
+  secret: boolean;
+  /** 보는 사람이 읽을 수 없는 비밀글 (목록에서 제목을 가렸다) */
+  locked?: boolean;
+};
 
 export type GalleryPhoto = { id: number; width: number; height: number };
 
 /** 갤러리 게시물의 보기용 정보 (로그 화면 제목 옆 섬네일도 이것). photos 는 한 장 이상, 첫 장이 대표. */
-export type GalleryThumb = { id: number; caption: string | null; blur: boolean; photos: GalleryPhoto[] };
+export type GalleryThumb = { id: number; caption: string | null; blur: boolean; photos: GalleryPhoto[]; secret: boolean };
 
 export type GalleryItem = GalleryThumb & {
   uploaderId: number | null;
@@ -160,6 +166,9 @@ export type GalleryItem = GalleryThumb & {
   logs: GalleryLogRef[];
   tags: GalleryTag[];
   reactions: Reaction[];
+  hasPassword: boolean;
+  /** 보는 사람이 읽을 수 없는 비밀글 (이미지·설명 등을 비웠다) */
+  locked?: boolean;
 };
 
 // ---------- 문서 ----------
@@ -183,6 +192,12 @@ export type DocumentItem = {
   uploaderId: number | null;
   uploaderName: string | null;
   createdAt: string;
+  /** 비밀글 */
+  secret: boolean;
+  /** 비밀글에 열람 비밀번호가 걸려 있는지 */
+  hasPassword: boolean;
+  /** 보는 사람이 읽을 수 없는 비밀글 (목록에서 제목을 가렸다) */
+  locked?: boolean;
 };
 
 export const DOCUMENT_MEMO_MAX_LENGTH = 1000;
@@ -398,6 +413,10 @@ export type BoardPostSummary = {
   category: BoardCategory | null;
   /** 이름 순 */
   tags: BoardTag[];
+  /** 비밀글 */
+  secret: boolean;
+  /** 보는 사람이 읽을 수 없는 비밀글 (목록에서 제목 등을 가렸다) */
+  locked?: boolean;
 };
 
 export type BoardPost = BoardPostSummary & { raw: string; speakers: ChatSpeaker[]; updatedAt: string };
@@ -474,7 +493,7 @@ export const WORLD_LINK_LABEL_MAX = 20;
 /** 글 연결 고르기에 쓰는 짧은 글 정보 */
 export type WorldPostRef = { id: number; title: string; realmId: number | null };
 /** 연결된 글과 그 연결의 키워드 (없으면 빈 문자열) */
-export type WorldLinkRef = WorldPostRef & { label: string };
+export type WorldLinkRef = WorldPostRef & { label: string; secret?: boolean };
 /** 연관성 보드의 선 한 줄. a < b */
 export type WorldLink = { a: number; b: number; label: string };
 export type WorldTag = { id: number; name: string };
@@ -503,6 +522,10 @@ export type WorldPostSummary = {
   thumb: number | null;
   /** 앞쪽 글 필드에서 뽑은 짧은 글 */
   excerpt: string;
+  /** 비밀글 */
+  secret: boolean;
+  /** 보는 사람이 읽을 수 없는 비밀글 (목록에서 제목 등을 가렸다) */
+  locked?: boolean;
 };
 
 export type WorldPost = Omit<WorldPostSummary, "thumb" | "excerpt" | "boardX" | "boardY"> & {

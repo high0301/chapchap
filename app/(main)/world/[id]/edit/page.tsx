@@ -2,10 +2,12 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { parseIdParam } from "@/lib/params";
+import { getSecretInfo, secretPostsEnabled } from "@/lib/secret";
 import { getWorldPost, listWorldCategories, listWorldPostRefs, listWorldRealms, listWorldTags, listWorldTemplates } from "@/lib/world";
 import { EmptyState } from "@/app/components/empty-state";
 import { PageShell } from "@/app/components/page-shell";
 import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
+import { SecretEnabledProvider } from "@/app/components/secret";
 import { updateWorldPost } from "../../actions";
 import { WorldForm } from "../../world-form";
 import { ActiveSpace } from "@/app/(main)/nav-links";
@@ -32,29 +34,34 @@ async function Form({ params }: { params: Promise<{ id: string }> }) {
     listWorldPostRefs(post.spaceId),
   ]);
   if (post.authorId !== user.id) return <EmptyState>올린 사람만 고칠 수 있습니다.</EmptyState>;
+  const secret = await getSecretInfo("world", post.id);
   return (
     <ResetOnNavigate>
       <ActiveSpace id={post.spaceId} />
-      <WorldForm
-        action={updateWorldPost.bind(null, post.id)}
-        spaceId={post.spaceId}
-        initial={{
-          title: post.title,
-          category: post.category?.name ?? null,
-          realm: post.realm?.name ?? null,
-          importance: post.importance,
-          tags: post.tags.map((t) => t.name),
-          fields: post.fields,
-          links: post.links,
-        }}
-        categories={categories}
-        tags={tags}
-        templates={templates}
-        realms={realms}
-        posts={posts.filter((p) => p.id !== post.id)}
-        submitLabel="저장"
-        cancelHref={`/world/${post.id}`}
-      />
+      <SecretEnabledProvider value={await secretPostsEnabled()}>
+        <WorldForm
+          action={updateWorldPost.bind(null, post.id)}
+          spaceId={post.spaceId}
+          initial={{
+            title: post.title,
+            category: post.category?.name ?? null,
+            realm: post.realm?.name ?? null,
+            importance: post.importance,
+            tags: post.tags.map((t) => t.name),
+            fields: post.fields,
+            links: post.links,
+            secret: post.secret,
+            hasPassword: secret?.hasPassword,
+          }}
+          categories={categories}
+          tags={tags}
+          templates={templates}
+          realms={realms}
+          posts={posts.filter((p) => p.id !== post.id)}
+          submitLabel="저장"
+          cancelHref={`/world/${post.id}`}
+        />
+      </SecretEnabledProvider>
     </ResetOnNavigate>
   );
 }
