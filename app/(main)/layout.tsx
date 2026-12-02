@@ -15,6 +15,8 @@ import { PushToggle } from "./push-toggle";
 import { SoundToggle } from "./sound-toggle";
 import { SubMenu } from "./sub-menu";
 import { TodoFab } from "./todo-fab";
+import { VersionPopup } from "./version-popup";
+import { getVersionNotice } from "@/lib/version-notice";
 
 /*
   배포용 레이아웃: 사이드바는 화면 위에 떠 있는 둥근 상자다.
@@ -88,6 +90,9 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
       <Suspense fallback={null}>
         <EmojiSeed />
       </Suspense>
+      <Suspense fallback={null}>
+        <VersionNoticeSlot />
+      </Suspense>
       <EmojiAutocomplete />
     </div>
   );
@@ -129,6 +134,12 @@ async function SignInOut() {
   const viewer = await getViewer();
   if (isAnonymous(viewer)) return <LoginLink className={`${SUB_MENU_BUTTON} hover:text-ink`} />;
   return <LogoutButton>{viewer?.kind === "visitor" ? "Exit" : "Logout"}</LogoutButton>;
+}
+
+/** 관리자에게만, 새 버전이 나왔을 때 왼쪽 아래에 알림을 띄운다. */
+async function VersionNoticeSlot() {
+  const notice = await getVersionNotice();
+  return notice ? <VersionPopup notice={notice} /> : null;
 }
 
 const SUB_MENU_BUTTON =
