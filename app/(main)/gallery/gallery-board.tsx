@@ -7,6 +7,7 @@ import { useDropzone } from "react-dropzone";
 import { Spinner } from "@/app/components/spinner";
 import { Button } from "@/app/components/button";
 import { ConfirmDialog } from "@/app/components/confirm-dialog";
+import { EditButton } from "@/app/components/category-bar";
 import { EmptyState } from "@/app/components/empty-state";
 import { FieldHint, FieldLabel, FormError } from "@/app/components/field";
 import { GalleryViewer } from "@/app/components/gallery-viewer";
@@ -17,6 +18,7 @@ import {
   GALLERY_CAPTION_MAX,
   GALLERY_MAX_MB,
   GALLERY_PHOTOS_MAX,
+  GALLERY_TAG_MAX,
   galleryImageUrl,
   type GalleryItem,
   type GalleryLogRef,
@@ -29,6 +31,7 @@ import {
   addGalleryPhoto,
   deleteGalleryImage,
   deleteGalleryPhoto,
+  renameGalleryTag,
   toggleGalleryReaction,
   updateGalleryImage,
 } from "./actions";
@@ -109,7 +112,7 @@ export function GalleryBoard({ spaceId, images, logs, tags, meId, filter, tagFil
       {(tags.length > 0 || images.length > 1) && (
         <div className="mt-10 flex items-start gap-3">
           {tags.length > 0 && (
-            <nav aria-label="태그로 거르기" className="flex flex-1 flex-wrap gap-1.5 text-[12px]">
+            <nav aria-label="태그로 거르기" className="flex flex-1 flex-wrap items-center gap-1.5 text-[12px]">
               <TagLink href={base} on={!filter && !tagFilter}>
                 전체
               </TagLink>
@@ -118,6 +121,7 @@ export function GalleryBoard({ spaceId, images, logs, tags, meId, filter, tagFil
                   #{t.name}
                 </TagLink>
               ))}
+              <EditButton categories={tags} actions={{ rename: renameGalleryTag }} maxLength={GALLERY_TAG_MAX} label="태그" />
             </nav>
           )}
           {images.length > 1 && (

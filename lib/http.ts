@@ -95,6 +95,13 @@ export async function readJson(req: Request): Promise<Record<string, unknown>> {
   throw new HttpError(400, "요청 형식이 올바르지 않습니다.");
 }
 
+/** JSON 으로 받은 id. 없으면(null/undefined) null, 양의 정수가 아니면 400. */
+export function optionalId(v: unknown) {
+  if (v === undefined || v === null) return null;
+  if (typeof v !== "number" || !Number.isInteger(v) || v <= 0) throw new HttpError(400, "잘못된 요청입니다.");
+  return v;
+}
+
 export function parseId(value: string | null | undefined) {
   if (!value || !/^\d{1,9}$/.test(value)) return null;
   return Number(value);

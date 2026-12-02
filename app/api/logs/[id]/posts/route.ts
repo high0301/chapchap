@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { getLog, listChangesSince, listPosts } from "@/lib/data";
 import { parseDiceRequest, rollDice } from "@/lib/dice";
-import { HttpError, json, parseId, readJson, route, viewerRoute } from "@/lib/http";
+import { HttpError, json, optionalId, parseId, readJson, route, viewerRoute } from "@/lib/http";
 import { assertItemAccess } from "@/lib/spaces";
 import { createPost, validateBody } from "@/lib/posts";
 import { notifyNewPost } from "@/lib/push";
@@ -31,12 +31,6 @@ export const GET = viewerRoute<Ctx>("log", async (req, viewer, ctx) => {
   const before = parseId(params.get("before"));
   return json(await listPosts(logId, before ?? undefined));
 });
-
-function optionalId(v: unknown) {
-  if (v === undefined || v === null) return null;
-  if (typeof v !== "number" || !Number.isInteger(v) || v <= 0) throw new HttpError(400, "잘못된 요청입니다.");
-  return v;
-}
 
 export const POST = route<Ctx>(async (req, user, ctx) => {
   const logId = await logIdFrom(ctx);

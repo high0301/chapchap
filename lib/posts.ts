@@ -80,13 +80,41 @@ export async function createPost(
   return (await getPost(id))!;
 }
 
-/** 본문만 고칠 수 있다. 주사위 결과는 바꿀 수 없고, 주사위가 있는 글만 본문을 비울 수 있다. */
-export async function editPost(userId: number, logId: number, postId: number, body: string) {
+/**
+ * 본문과 표정(스탠딩·프로필 이미지)을 고칠 수 있다. look 을 주지 않으면 표정은 그대로 둔다.
+ * 주사위 결과는 바꿀 수 없고, 주사위가 있는 글만 본문을 비울 수 있다.
+ */
+export async function editPost(
+  userId: number,
+  logId: number,
+  postId: number,
+  body: string,
+  look?: { standingImageId: number | null; avatarImageId: number | null },
+) {
   await sql.begin(async (tx) => {
     await lockLog(tx, logId);
+    const [post] = await tx<{ character_id: number | null }[]>`
+      select character_id from posts
+      where id = ${postId} and log_id = ${logId} and author_id = ${userId} and deleted_at is null`;
+    if (!post) throw new HttpError(404, "수정할 수 있는 글이 아닙니다.");
+    // 지문에는 표정이 없다.
+    const setLook = look !== undefined && post.character_id !== null;
+    if (setLook) {
+      // 고른 표정 이미지는 그 캐릭터의 것이어야 하고 종류도 맞아야 한다.
+      for (const [id, kind] of [
+        [look.standingImageId, "standing"],
+        [look.avatarImageId, "profile"],
+      ] as const) {
+        if (!id) continue;
+        const [img] = await tx`
+          select 1 from character_images where id = ${id} and character_id = ${post.character_id} and kind = ${kind}`;
+        if (!img) throw new HttpError(400, "고른 이미지를 찾을 수 없습니다. 새로고침해 주세요.");
+      }
+    }
     const [row] = await tx<{ rev: number }[]>`
       update posts set body = ${body}, edited_at = now(), rev = nextval('post_rev_seq')
-      where id = ${postId} and log_id = ${logId} and author_id = ${userId} and deleted_at is null
+        ${setLook ? tx`, standing_image_id = ${look.standingImageId}, avatar_image_id = ${look.avatarImageId}` : tx``}
+      where id = ${postId}
         and (${body} <> '' or dice is not null)
       returning rev`;
     if (!row) throw new HttpError(404, "수정할 수 있는 글이 아닙니다.");

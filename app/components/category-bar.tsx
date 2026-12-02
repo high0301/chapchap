@@ -10,18 +10,18 @@ import { useReadOnly } from "@/app/components/read-only";
 type Category = { id: number; name: string };
 type Result = { error?: string };
 
-/** 카테고리를 더하고 고치고 지우는 서버 액션. 게시판마다 자기 것을 넘긴다. */
+/** 카테고리를 더하고 고치고 지우는 서버 액션. 게시판마다 자기 것을 넘긴다. 이름 바꾸기만 쓰는 곳(태그)은 add·remove 를 뺀다. */
 export type CategoryActions = {
-  add: (name: string) => Promise<Result>;
+  add?: (name: string) => Promise<Result>;
   rename: (id: number, name: string) => Promise<Result>;
-  remove: (id: number) => Promise<Result>;
+  remove?: (id: number) => Promise<Result>;
 };
 
 type Setup = {
   actions: CategoryActions;
   maxLength: number;
   /** 지울 때 확인 창에 보이는 설명 */
-  deleteMessage: string;
+  deleteMessage?: string;
   /** 화면에 보이는 이름 (기본 "카테고리") */
   label?: string;
 };
@@ -47,6 +47,33 @@ export function CategoryBar({
     const q = [query, id === null ? "" : `${param}=${id}`].filter(Boolean).join("&");
     return q ? `${basePath}?${q}` : basePath;
   };
+
+  return (
+    <div className="mb-8">
+      <nav aria-label={label} className="flex flex-wrap items-center gap-y-2 text-[13px]">
+        <ul className="flex flex-wrap items-center gap-y-2 divide-x divide-line-soft">
+          <Item href={href(null)} on={currentId === null}>
+            전체
+          </Item>
+          {categories.map((c) => (
+            <Item key={c.id} href={href(c.id)} on={currentId === c.id}>
+              {c.name}
+            </Item>
+          ))}
+        </ul>
+        {/* 방문자는 카테고리를 고르기만 한다 */}
+        <EditButton categories={categories} {...setup} />
+      </nav>
+    </div>
+  );
+}
+
+/**
+ * + 버튼과 그 자리에 뜨는 편집 레이어. 목록 줄 옆에 붙인다 (카테고리 줄, 태그 줄 공용).
+ * 방문자에게는 보이지 않는다.
+ */
+export function EditButton({ categories, ...setup }: Setup & { categories: Category[] }) {
+  const label = setup.label ?? "카테고리";
   const readOnly = useReadOnly();
   const [editing, setEditing] = useState(false);
   const [alignRight, setAlignRight] = useState(false);
@@ -75,50 +102,35 @@ export function CategoryBar({
     };
   }, [editing]);
 
+  if (readOnly) return null;
   return (
-    <div className="mb-8">
-      <nav aria-label={label} className="flex flex-wrap items-center gap-y-2 text-[13px]">
-        <ul className="flex flex-wrap items-center gap-y-2 divide-x divide-line-soft">
-          <Item href={href(null)} on={currentId === null}>
-            전체
-          </Item>
-          {categories.map((c) => (
-            <Item key={c.id} href={href(c.id)} on={currentId === c.id}>
-              {c.name}
-            </Item>
-          ))}
-        </ul>
-        {/* 방문자는 카테고리를 고르기만 한다 */}
-        {!readOnly && (
-        <div ref={wrapRef} className="relative ml-1">
-          <button
-            type="button"
-            onClick={toggle}
-            aria-expanded={editing}
-            aria-haspopup="dialog"
-            aria-label={`${label} 편집`}
-            title={`${label} 편집`}
-            className={`flex size-7 items-center justify-center transition-colors hover:text-ink ${editing ? "text-ink" : "text-muted"}`}
-          >
-            <svg aria-hidden viewBox="0 0 10 10" className="size-2.5" fill="none" stroke="currentColor" strokeWidth="1.4">
-              <path d="M5 1v8M1 5h8" />
-            </svg>
-          </button>
-          {editing && (
-            <div
-              role="dialog"
-              aria-label={`${label} 편집`}
-              style={{ width: POPOVER_WIDTH }}
-              className={`absolute top-full z-30 mt-1 max-w-[calc(100vw-2rem)] box-pop bg-paper p-4 ${
-                alignRight ? "right-0" : "left-0"
-              }`}
-            >
-              <Editor categories={categories} {...setup} />
-            </div>
-          )}
+    <div ref={wrapRef} className="relative ml-1">
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={editing}
+        aria-haspopup="dialog"
+        aria-label={`${label} 편집`}
+        title={`${label} 편집`}
+        className={`flex size-7 items-center justify-center transition-colors hover:text-ink ${editing ? "text-ink" : "text-muted"}`}
+      >
+        <svg aria-hidden viewBox="0 0 10 10" className="size-2.5" fill="none" stroke="currentColor" strokeWidth="1.4">
+          {/* 더할 수 없는(이름만 고치는) 곳은 연필 모양 */}
+          <path d={setup.actions.add ? "M5 1v8M1 5h8" : "M6.5 1.5l2 2L3.5 8.5h-2v-2z"} />
+        </svg>
+      </button>
+      {editing && (
+        <div
+          role="dialog"
+          aria-label={`${label} 편집`}
+          style={{ width: POPOVER_WIDTH }}
+          className={`absolute top-full z-30 mt-1 max-w-[calc(100vw-2rem)] box-pop bg-paper p-4 ${
+            alignRight ? "right-0" : "left-0"
+          }`}
+        >
+          <Editor categories={categories} {...setup} />
         </div>
-        )}
-      </nav>
+      )}
     </div>
   );
 }
@@ -152,9 +164,10 @@ function Editor({ categories, ...setup }: Setup & { categories: Category[] }) {
   const [pending, start] = useTransition();
 
   function add() {
-    if (!name.trim()) return;
+    const addName = setup.actions.add;
+    if (!addName || !name.trim()) return;
     start(async () => {
-      const r = await setup.actions.add(name);
+      const r = await addName(name);
       setError(r.error);
       if (!r.error) setName("");
     });
@@ -166,6 +179,7 @@ function Editor({ categories, ...setup }: Setup & { categories: Category[] }) {
         // 이름이 바뀌어 다시 그려지면 입력칸도 새 이름으로 시작한다.
         <Row key={`${c.id}:${c.name}`} category={c} onError={setError} {...setup} />
       ))}
+      {setup.actions.add && (
       <div className="flex items-end gap-2">
         <input
           value={name}
@@ -181,6 +195,7 @@ function Editor({ categories, ...setup }: Setup & { categories: Category[] }) {
           추가
         </Button>
       </div>
+      )}
       <FormError>{error}</FormError>
     </div>
   );
@@ -217,6 +232,7 @@ function Row({
       <Button size="sm" variant="subtle" onClick={save} disabled={pending || !dirty || !name.trim()} className="shrink-0 whitespace-nowrap">
         저장
       </Button>
+      {actions.remove && (
       <button
         type="button"
         onClick={() => setConfirming(true)}
@@ -225,6 +241,7 @@ function Row({
       >
         삭제
       </button>
+      )}
       <ConfirmDialog
         open={confirming}
         title={`「${category.name}」 ${label}를 삭제할까요?`}
@@ -233,6 +250,7 @@ function Row({
         onCancel={() => setConfirming(false)}
         onConfirm={() =>
           start(async () => {
+            if (!actions.remove) return;
             const r = await actions.remove(category.id);
             setConfirming(false);
             onError(r.error);

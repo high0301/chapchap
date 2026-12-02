@@ -73,6 +73,8 @@ export type Post = {
   bookmark: Bookmark | null;
   /** 이 글에서 고른 스탠딩 이미지 id (없으면 null). 프로필 이미지는 character.avatarUrl 에 이미 반영돼 있다. */
   standingImageId: number | null;
+  /** 이 글에서 고른 프로필 이미지 id (없으면 null). 수정할 때 지금 고른 표정을 보여 주는 데 쓴다. */
+  avatarImageId: number | null;
 };
 
 export type BookmarkNote = {

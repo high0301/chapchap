@@ -190,3 +190,22 @@ export async function deleteGalleryImage(id: number): Promise<GalleryFormState> 
   refresh();
   return { ok: Date.now() };
 }
+
+// ---------- 태그 이름 바꾸기 (태그 줄의 연필 버튼) ----------
+// 태그는 이름 하나로 이미지와 이어져 있어서, 이름만 바꾸면 그 태그가 붙은 이미지에 모두 반영된다.
+
+export async function renameGalleryTag(id: number, name: string): Promise<{ error?: string }> {
+  await requireUser();
+  if (!Number.isInteger(id)) return { error: "잘못된 요청입니다." };
+  const n = normalizeTag(String(name ?? ""));
+  if (!n) return { error: "이름을 쓰세요." };
+  if (n.length > GALLERY_TAG_MAX) return { error: `태그는 ${GALLERY_TAG_MAX}자까지 쓸 수 있습니다.` };
+  const [taken] = await sql`
+    select 1 from gallery_tags where name = ${n} and id <> ${id}
+      and space_id = (select space_id from gallery_tags where id = ${id})`;
+  if (taken) return { error: "같은 이름의 태그가 있습니다." };
+  const r = await sql`update gallery_tags set name = ${n} where id = ${id}`;
+  if (r.count === 0) return { error: "태그를 찾을 수 없습니다." };
+  refresh();
+  return {};
+}

@@ -458,3 +458,22 @@ export async function deleteWorldMemoComment(postId: number, memoId: number, com
   if (r.count === 0) return { error: "적은 사람만 지울 수 있습니다." };
   return { memos: await listWorldMemos(postId) };
 }
+
+// ---------- 태그 이름 바꾸기 (목록 태그 줄의 연필 버튼) ----------
+// 태그는 이름 하나로 글과 이어져 있어서, 이름만 바꾸면 그 태그가 붙은 글에 모두 반영된다.
+
+export async function renameWorldTag(id: number, name: string): Promise<WorldActionResult> {
+  await requireUser();
+  if (!Number.isInteger(id)) return { error: "잘못된 요청입니다." };
+  const n = normalizeTag(String(name ?? ""));
+  if (!n) return { error: "이름을 쓰세요." };
+  if (n.length > BOARD_TAG_MAX) return { error: `태그는 ${BOARD_TAG_MAX}자까지 쓸 수 있습니다.` };
+  const [taken] = await sql`
+    select 1 from world_tags where name = ${n} and id <> ${id}
+      and space_id = (select space_id from world_tags where id = ${id})`;
+  if (taken) return { error: "같은 이름의 태그가 있습니다." };
+  const r = await sql`update world_tags set name = ${n} where id = ${id}`;
+  if (r.count === 0) return { error: "태그를 찾을 수 없습니다." };
+  refresh();
+  return {};
+}

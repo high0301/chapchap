@@ -5,15 +5,15 @@ import { listBoardCategories, listBoardPosts, listBoardTags } from "@/lib/board"
 import { CHAT_FORMATS } from "@/lib/chat-parse";
 import { cx } from "@/lib/cx";
 import { dayKey } from "@/lib/time";
-import { BOARD_CATEGORY_MAX } from "@/lib/types";
+import { BOARD_CATEGORY_MAX, BOARD_TAG_MAX } from "@/lib/types";
 import { ButtonLink } from "@/app/components/button";
-import { CategoryBar } from "@/app/components/category-bar";
+import { CategoryBar, EditButton } from "@/app/components/category-bar";
 import { EmptyState } from "@/app/components/empty-state";
 import { PageShell, SpaceTitle } from "@/app/components/page-shell";
 import { resolveSpace, resolveViewerSpace } from "@/lib/spaces";
 import { MemberOnly } from "@/app/components/member-only";
 import { ReadOnlyProvider } from "@/app/components/read-only";
-import { addBoardCategory, deleteBoardCategory, renameBoardCategory } from "./actions";
+import { addBoardCategory, deleteBoardCategory, renameBoardCategory, renameBoardTag } from "./actions";
 
 export default function BoardPage({ searchParams }: PageProps<"/board">) {
   return (
@@ -81,7 +81,7 @@ async function PostList({ searchParams }: { searchParams: Promise<Record<string,
         deleteMessage="이 카테고리였던 게시물은 지워지지 않고 카테고리 없음으로 남습니다."
       />
       {tags.length > 0 && (
-        <nav aria-label="태그로 거르기" className="-mt-4 mb-8 flex flex-wrap gap-1.5 text-[12px]">
+        <nav aria-label="태그로 거르기" className="-mt-4 mb-8 flex flex-wrap items-center gap-1.5 text-[12px]">
           <Chip href={tagHref(null)} on={!tag}>
             모든 태그
           </Chip>
@@ -90,6 +90,7 @@ async function PostList({ searchParams }: { searchParams: Promise<Record<string,
               #{t.name}
             </Chip>
           ))}
+          <EditButton categories={tags} actions={{ rename: renameBoardTag }} maxLength={BOARD_TAG_MAX} label="태그" />
         </nav>
       )}
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { animate, stagger } from "animejs";
@@ -72,6 +72,8 @@ export function Room({
   const [bookmarks, setBookmarks] = useState(() => new Map(initialBookmarks.map((p) => [p.id, p])));
   const [panelOpen, setPanelOpen] = useState(false);
   const [activeBookmark, setActiveBookmark] = useState<number | null>(null);
+  // 내 글을 고칠 때 표정을 다시 고를 수 있도록, 내 캐릭터별 표정 이미지.
+  const imagesOf = useMemo(() => new Map(myCharacters.map((c) => [c.id, c.images])), [myCharacters]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -485,6 +487,7 @@ export function Room({
                     logId={log.id}
                     onChanged={apply}
                     onBookmark={onBookmark}
+                    images={imagesOf.get(p.character?.id ?? 0)}
                   />
                 </Fragment>
               );

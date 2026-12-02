@@ -252,6 +252,7 @@ function toPost(r: PostRow): Post {
     dice: r.deleted_at ? null : r.dice,
     bookmark: r.deleted_at || !r.bookmark ? null : toBookmark(r.bookmark),
     standingImageId: r.deleted_at ? null : r.standing_image_id,
+    avatarImageId: r.deleted_at ? null : r.avatar_image_id,
   };
 }
 

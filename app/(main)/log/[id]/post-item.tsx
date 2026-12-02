@@ -5,10 +5,11 @@ import { Avatar } from "@/app/components/avatar";
 import { Button } from "@/app/components/button";
 import { ConfirmDialog } from "@/app/components/confirm-dialog";
 import { formatDateTime, formatTime } from "@/lib/time";
-import { POST_MAX_LENGTH, type Post } from "@/lib/types";
+import { POST_MAX_LENGTH, type CharacterImage, type Post } from "@/lib/types";
 import { AutoTextarea } from "@/app/components/auto-textarea";
 import { BookmarkGlyph } from "./bookmark-panel";
 import { DiceResultView } from "./dice-result";
+import { ExpressionTags, type Look } from "./expression-tags";
 import { EmojiText } from "@/app/components/emoji-text";
 import { useReadOnly } from "@/app/components/read-only";
 
@@ -19,11 +20,14 @@ type Props = {
   onChanged: (posts: Post[]) => void;
   /** 책갈피 표시를 눌렀을 때: 없으면 꽂고, 있으면 목록에서 보여 준다. */
   onBookmark: (post: Post) => void;
+  /** 이 글 캐릭터의 표정 이미지 (내 캐릭터일 때만). 있으면 수정할 때 표정도 바꿀 수 있다. */
+  images?: CharacterImage[];
 };
 
-export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, onBookmark }: Props) {
+export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, onBookmark, images }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(post.body);
+  const [look, setLook] = useState<Look>({});
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const readOnly = useReadOnly();
@@ -48,7 +52,12 @@ export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, o
   }
 
   async function save() {
-    const data = await request("PATCH", { body: draft });
+    const data = await request(
+      "PATCH",
+      images?.length
+        ? { body: draft, standingImageId: look.standing ?? null, avatarImageId: look.profile ?? null }
+        : { body: draft },
+    );
     if (data?.post) {
       onChanged([data.post]);
       setEditing(false);
@@ -94,6 +103,7 @@ export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, o
         <button
           onClick={() => {
             setDraft(post.body);
+            setLook({ standing: post.standingImageId ?? undefined, profile: post.avatarImageId ?? undefined });
             setEditing(true);
           }}
           className="hover:text-ink"
@@ -117,6 +127,7 @@ export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, o
 
   const body = editing ? (
     <div className="mt-2">
+      {images && <ExpressionTags images={images} value={look} onChange={setLook} disabled={busy} />}
       <AutoTextarea
         value={draft}
         onChange={setDraft}

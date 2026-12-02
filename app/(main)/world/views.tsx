@@ -6,8 +6,10 @@ import Form from "next/form";
 import Link from "next/link";
 import { cx } from "@/lib/cx";
 import { dayKey } from "@/lib/time";
-import { worldImageUrl, type WorldLink, type WorldPostSummary, type WorldTag } from "@/lib/types";
+import { BOARD_TAG_MAX, worldImageUrl, type WorldLink, type WorldPostSummary, type WorldTag } from "@/lib/types";
+import { EditButton } from "@/app/components/category-bar";
 import { EmptyState } from "@/app/components/empty-state";
+import { renameWorldTag } from "./actions";
 import { Masonry } from "./masonry";
 import {
   boardCropsNow,
@@ -172,7 +174,7 @@ export function WorldViews({
       </div>
 
       {tags.length > 0 && (
-        <nav aria-label="태그로 거르기" className="mb-8 flex flex-wrap gap-1.5 text-[12px]">
+        <nav aria-label="태그로 거르기" className="mb-8 flex flex-wrap items-center gap-1.5 text-[12px]">
           <Chip href={href(null)} on={!filters.tag}>
             모든 태그
           </Chip>
@@ -181,6 +183,7 @@ export function WorldViews({
               #{t.name}
             </Chip>
           ))}
+          <EditButton categories={tags} actions={{ rename: renameWorldTag }} maxLength={BOARD_TAG_MAX} label="태그" />
         </nav>
       )}
 
