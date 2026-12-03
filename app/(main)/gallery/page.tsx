@@ -3,7 +3,7 @@ import { requireViewer } from "@/lib/auth";
 import { listGalleryImages, listGalleryTags, listLogRefs } from "@/lib/data";
 import { EmptyState } from "@/app/components/empty-state";
 import { PageShell, SpaceTitle } from "@/app/components/page-shell";
-import { resolveViewerSpace } from "@/lib/spaces";
+import { itemSpaceId, resolveViewerSpace } from "@/lib/spaces";
 import type { GalleryLogRef } from "@/lib/types";
 import { getSecretAccess, SECRET_TITLE, secretPostsEnabled } from "@/lib/secret";
 import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
@@ -24,7 +24,11 @@ export default function GalleryPage({ searchParams }: PageProps<"/gallery">) {
 async function Board({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const viewer = await requireViewer("gallery");
   const sp = await searchParams;
-  const space = await resolveViewerSpace(viewer, "gallery", sp.s);
+  // ?image= 로 들어오면 그 게시물을 팝업으로 바로 연다 (팝업의 링크 복사로 만든 주소).
+  // 링크에는 게시판이 없으므로 그 게시물이 든 갤러리 게시판을 연다.
+  const initialOpenId = typeof sp.image === "string" && /^\d{1,9}$/.test(sp.image) ? Number(sp.image) : null;
+  const spaceParam = sp.s ?? (initialOpenId !== null ? String((await itemSpaceId("gallery", initialOpenId)) ?? "") : undefined);
+  const space = await resolveViewerSpace(viewer, "gallery", spaceParam);
   if (!space) return <EmptyState>갤러리 게시판이 없습니다. Settings 의 메뉴에서 만들 수 있습니다.</EmptyState>;
   const [allLogs, tags, { canRead }] = await Promise.all([listLogRefs(), listGalleryTags(space.id), getSecretAccess()]);
   // 읽을 수 없는 비밀 로그는 제목을 가린다
@@ -56,6 +60,7 @@ async function Board({ searchParams }: { searchParams: Promise<Record<string, st
             meId={viewer.actorId}
             filter={filter ?? null}
             tagFilter={tagFilter ?? null}
+            initialOpenId={initialOpenId}
           />
         </SecretEnabledProvider>
       </ReadOnlyProvider>

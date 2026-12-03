@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, useEffect, useState, useSyncExternalStore, useTransition } from "react";
+import { ExcerptBar, ExcerptGlyph, ExcerptImageDialog, nextRange, rangeBounds, type ExcerptRange } from "@/app/components/excerpt-image";
 import { ReactionBar } from "@/app/components/reaction-bar";
 import { useReadOnly } from "@/app/components/read-only";
 import { cx } from "@/lib/cx";
@@ -22,12 +23,16 @@ type Draft = { itemIndex: number; x: number; y: number };
 
 const noopSubscribe = () => () => {};
 
+/** 발췌 이미지에 한 번에 담을 수 있는 줄 수 (너무 길면 이미지를 만들다 실패한다) */
+const EXCERPT_MAX = 100;
+
 /**
  * 대화 위에 PDF 처럼 메모 핀을 붙인다. "메모 달기" 를 켜고 대화의 아무 자리나 누르면 그 줄에 핀이 꽂힌다.
  * 핀 자리는 줄 순서 + 그 줄 상자 안의 비율이라, 화면 폭이 바뀌어도 같은 메시지 옆에 남는다.
  */
 export function AnnotatedChat({
   postId,
+  title,
   items,
   speakers,
   initialMemos,
@@ -35,6 +40,8 @@ export function AnnotatedChat({
   openMemoId,
 }: {
   postId: number;
+  /** 발췌 이미지 위에 쓰는 게시물 제목 */
+  title: string;
   items: ChatItem[];
   speakers: ChatSpeaker[];
   initialMemos: BoardMemo[];
@@ -50,6 +57,12 @@ export function AnnotatedChat({
     openMemoId !== null && initialMemos.some((m) => m.id === openMemoId) ? openMemoId : null,
   );
   const [busy, startBusy] = useTransition();
+  // 발췌: 범위를 고르는 중인지, 고른 범위, 이미지 창을 띄웠는지
+  const [excerpting, setExcerpting] = useState(false);
+  const [range, setRange] = useState<ExcerptRange | null>(null);
+  const [making, setMaking] = useState(false);
+  const bounds = rangeBounds(range);
+  const count = bounds ? bounds[1] - bounds[0] + 1 : 0;
   // 방문자(읽기 전용)는 메모를 볼 수만 있다. 메모 달기 버튼을 숨긴다.
   const readOnly = useReadOnly();
   // 말풍선은 document.body 에 붙이므로 브라우저에 올라온 뒤에만 그린다(서버 렌더링에서는 document 가 없다).
@@ -78,6 +91,20 @@ export function AnnotatedChat({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [placing]);
+
+  function stopExcerpt() {
+    setExcerpting(false);
+    setRange(null);
+    setMaking(false);
+  }
+
+  // 발췌 모드도 Esc 로 끈다 (이미지 창이 떠 있으면 창이 먼저 닫힌다).
+  useEffect(() => {
+    if (!excerpting || making) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && stopExcerpt();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [excerpting, making]);
 
   /** 서버 액션을 부르고 돌아온 메모 목록으로 갈아 끼운다. 실패하면 알리고 null */
   function run(call: () => Promise<BoardMemoResult>) {
@@ -127,6 +154,7 @@ export function AnnotatedChat({
             onClick={() => {
               setPlacing((v) => !v);
               setHidden(false);
+              stopExcerpt();
             }}
             label={placing ? "자리를 누르세요 · Esc 로 끄기" : "메모 달기"}
           >
@@ -136,12 +164,28 @@ export function AnnotatedChat({
         <ToolButton on={hidden} onClick={() => setHidden((v) => !v)} label={hidden ? "메모 보이기" : "메모 가리기"}>
           <EyeGlyph off={hidden} />
         </ToolButton>
+        <ToolButton
+          on={excerpting}
+          onClick={() => {
+            if (excerpting) return stopExcerpt();
+            setExcerpting(true);
+            setPlacing(false);
+          }}
+          label="발췌"
+        >
+          <ExcerptGlyph />
+        </ToolButton>
         {memos.length > 0 && <span className="ml-2 tabular-nums">메모 {memos.length}</span>}
       </div>
 
       <div
-        className={cx(placing && !hidden && "cursor-crosshair")}
+        className={cx((placing && !hidden) || excerpting ? "cursor-crosshair" : undefined, excerpting && "select-none")}
         onClick={(e) => {
+          if (excerpting) {
+            const row = (e.target as HTMLElement).closest<HTMLElement>("[data-chat-item]");
+            if (row) setRange((r) => nextRange(r, Number(row.dataset.chatItem)));
+            return;
+          }
           if (!placing || hidden) return;
           const row = (e.target as HTMLElement).closest<HTMLElement>("[data-chat-item]");
           if (!row) return;
@@ -159,7 +203,12 @@ export function AnnotatedChat({
           items={items}
           speakers={speakers}
           overlay={
-            hidden
+            excerpting
+              ? (i) =>
+                  bounds && i >= bounds[0] && i <= bounds[1] ? (
+                    <div className="pointer-events-none absolute -inset-x-2 -inset-y-0.5 bg-ink/[0.06] ring-1 ring-ink/15" />
+                  ) : null
+              : hidden
               ? undefined
               : (i) => {
                   const here = memos.filter((m) => at(m) === i);
@@ -195,6 +244,22 @@ export function AnnotatedChat({
           }
         />
       </div>
+
+      {excerpting && (
+        <ExcerptBar
+          range={range}
+          count={count}
+          max={EXCERPT_MAX}
+          unit="줄"
+          onMake={() => setMaking(true)}
+          onCancel={stopExcerpt}
+        />
+      )}
+      {making && bounds && (
+        <ExcerptImageDialog title={title} fileName={`archive-${postId}-${bounds[0] + 1}-${bounds[1] + 1}`} onClose={() => setMaking(false)}>
+          <ChatView items={items.slice(bounds[0], bounds[1] + 1)} speakers={speakers} />
+        </ExcerptImageDialog>
+      )}
 
       {mounted && target !== null && (
         <MemoPopover

@@ -1,6 +1,6 @@
 {
   "name": "chapchap",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "scripts": {
     "predev": "npm run db:migrate",
@@ -21,6 +21,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.85.0",
+    "modern-screenshot": "^4.7.0",
     "next": "16.4.6",
     "postgres": "^4.0.0",
     "pretendard": "^1.3.9",

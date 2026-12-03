@@ -115,7 +115,7 @@ async function Post({
 
       <ReadOnlyProvider value={viewer.readOnly}>
         <ResetOnNavigate>
-          <AnnotatedChat postId={post.id} items={items} speakers={speakers} initialMemos={memos} meId={meId} openMemoId={openMemoId} />
+          <AnnotatedChat postId={post.id} title={post.title} items={items} speakers={speakers} initialMemos={memos} meId={meId} openMemoId={openMemoId} />
           <BoardComments postId={post.id} comments={comments} meId={meId} />
         </ResetOnNavigate>
       </ReadOnlyProvider>

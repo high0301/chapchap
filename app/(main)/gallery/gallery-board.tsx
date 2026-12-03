@@ -47,12 +47,14 @@ type Props = {
   meId: number;
   filter: GalleryLogRef | null;
   tagFilter: GalleryTag | null;
+  /** 처음에 열어 둘 게시물 (?image= 로 들어온 경우) */
+  initialOpenId: number | null;
 };
 
-export function GalleryBoard({ spaceId, images, logs, tags, meId, filter, tagFilter }: Props) {
+export function GalleryBoard({ spaceId, images, logs, tags, meId, filter, tagFilter, initialOpenId }: Props) {
   // 배포용: 이 갤러리 게시판의 주소 (태그 거르기 링크에 붙인다)
   const base = `/gallery?s=${spaceId}`;
-  const [openId, setOpenId] = useState<number | null>(null);
+  const [openId, setOpenId] = useState<number | null>(initialOpenId);
   const open = images.find((i) => i.id === openId) ?? null;
   const ref = useRef<HTMLUListElement>(null);
   // 방문자는 보기와 이모지 반응만 한다. 올리기·고치기·지우기 칸은 숨긴다.

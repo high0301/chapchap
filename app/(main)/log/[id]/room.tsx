@@ -7,6 +7,7 @@ import { animate, stagger } from "animejs";
 import { ArrowLeft, Download, Pencil } from "lucide-react";
 import { Button } from "@/app/components/button";
 import { EmptyState } from "@/app/components/empty-state";
+import { ExcerptBar, ExcerptGlyph, ExcerptImageDialog, nextRange, rangeBounds, type ExcerptRange } from "@/app/components/excerpt-image";
 import { ExportButton } from "@/app/components/export/export-button";
 import { useReadOnly } from "@/app/components/read-only";
 import { LockMark } from "@/app/components/secret";
@@ -17,6 +18,7 @@ import { playPageFlip } from "@/lib/sfx";
 import type { ComposerCharacter, GalleryLogRef, GalleryThumb, Post } from "@/lib/types";
 import { BookmarkGlyph, BookmarkPanel } from "./bookmark-panel";
 import { Composer } from "./composer";
+import { ExcerptPosts } from "./excerpt-posts";
 import { GalleryStack } from "./gallery-stack";
 import { PostItem } from "./post-item";
 import { StandingStage } from "./standing-stage";
@@ -40,6 +42,8 @@ type Props = {
 };
 
 const NEAR_BOTTOM_PX = 160;
+/** 발췌 이미지에 한 번에 담을 수 있는 글 수 (글이 길어 너무 길면 이미지를 만들다 실패한다) */
+const EXCERPT_MAX = 40;
 
 function mergePosts(current: Post[], changes: Post[]) {
   const map = new Map(current.map((p) => [p.id, p]));
@@ -78,6 +82,31 @@ export function Room({
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+
+  // 발췌: 범위를 고르는 중인지, 고른 범위(글 id), 이미지 창을 띄웠는지.
+  // 고르는 사이 이전 글을 더 불러와도 범위가 밀리지 않게 id 로 두고, 그릴 때 순서로 바꾼다.
+  const [excerpting, setExcerpting] = useState(false);
+  const [range, setRange] = useState<ExcerptRange | null>(null);
+  const [making, setMaking] = useState(false);
+  const indexOf = (id: number | null) => (id === null ? null : posts.findIndex((p) => p.id === id));
+  const startIndex = indexOf(range?.start ?? null);
+  const bounds =
+    range && startIndex !== null && startIndex >= 0
+      ? rangeBounds({ start: startIndex, end: range.end === null ? null : indexOf(range.end) })
+      : null;
+  const excerptCount = bounds ? bounds[1] - bounds[0] + 1 : 0;
+  function stopExcerpt() {
+    setExcerpting(false);
+    setRange(null);
+    setMaking(false);
+  }
+  // 발췌 모드는 Esc 로 끈다 (이미지 창이 떠 있으면 창이 먼저 닫힌다).
+  useEffect(() => {
+    if (!excerpting || making) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && stopExcerpt();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [excerpting, making]);
   const revRef = useRef(initialRev);
   const knownIds = useRef(new Set(initialPosts.map((p) => p.id)));
   const animateIds = useRef(new Set<number>());
@@ -445,6 +474,15 @@ export function Room({
           <BookmarkGlyph filled={bookmarks.size > 0} />
           {bookmarks.size}
         </button>
+        <button
+          onClick={() => (excerpting ? stopExcerpt() : setExcerpting(true))}
+          aria-pressed={excerpting}
+          aria-label="발췌"
+          title="발췌"
+          className={`flex items-center hover:text-ink ${excerpting ? "text-ink" : "text-muted"}`}
+        >
+          <ExcerptGlyph />
+        </button>
         {!readOnly && (
           <>
             <ExportButton logIds={[log.id]} className={HEADER_ICON}>
@@ -464,7 +502,19 @@ export function Room({
           {/* 글 칸은 반투명 블러 막을 깔아, 뒤의 스탠딩이 비쳐도 글이 또렷하게 읽힌다. */}
           <div
             ref={contentRef}
-            className={`mx-auto min-h-full max-w-[52rem] bg-paper/30 pr-5 pl-10 backdrop-blur-md md:px-10 ${
+            // 발췌 중에는 글을 눌러 범위를 고른다. 글 안의 버튼(책갈피·수정 등)은 눌리지 않게 막는다.
+            onClickCapture={
+              excerpting
+                ? (e) => {
+                    const article = (e.target as HTMLElement).closest<HTMLElement>("[data-post-id]");
+                    if (!article) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setRange((r) => nextRange(r, Number(article.dataset.postId)));
+                  }
+                : undefined
+            }
+            className={`mx-auto min-h-full ${excerpting ? "cursor-crosshair select-none " : ""} max-w-[52rem] bg-paper/30 pr-5 pl-10 backdrop-blur-md md:px-10 ${
               // 글쓰기 칸이 없으면(방문자) 글 목록이 화면 맨 아래에 닿으므로 홈 표시줄 높이만큼 더 띄운다.
               readOnly ? "pb-[calc(2.5rem+env(safe-area-inset-bottom))]" : "pb-10"
             }`}
@@ -492,6 +542,7 @@ export function Room({
                     onChanged={apply}
                     onBookmark={onBookmark}
                     images={imagesOf.get(p.character?.id ?? 0)}
+                    selected={!!bounds && i >= bounds[0] && i <= bounds[1]}
                   />
                 </Fragment>
               );
@@ -521,6 +572,29 @@ export function Room({
             apply([post]);
           }}
         />
+      )}
+
+      {excerpting && (
+        <ExcerptBar
+          range={range}
+          count={excerptCount}
+          max={EXCERPT_MAX}
+          unit="개"
+          onMake={() => setMaking(true)}
+          onCancel={stopExcerpt}
+          // 글쓰기 칸을 가리지 않게 그 위에 띄운다
+          className={readOnly ? undefined : "bottom-[170px]"}
+        />
+      )}
+      {making && bounds && (
+        <ExcerptImageDialog
+          title={log.title ?? "무제"}
+          subtitle={formatLogDate(log.logDate)}
+          fileName={`log-${log.id}-${posts[bounds[0]].id}-${posts[bounds[1]].id}`}
+          onClose={() => setMaking(false)}
+        >
+          <ExcerptPosts posts={posts.slice(bounds[0], bounds[1] + 1)} />
+        </ExcerptImageDialog>
       )}
 
       {panelOpen && (

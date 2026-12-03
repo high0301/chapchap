@@ -22,9 +22,11 @@ type Props = {
   onBookmark: (post: Post) => void;
   /** 이 글 캐릭터의 표정 이미지 (내 캐릭터일 때만). 있으면 수정할 때 표정도 바꿀 수 있다. */
   images?: CharacterImage[];
+  /** 발췌 범위에 든 글이면 바탕을 칠한다 */
+  selected?: boolean;
 };
 
-export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, onBookmark, images }: Props) {
+export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, onBookmark, images, selected }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(post.body);
   const [look, setLook] = useState<Look>({});
@@ -148,7 +150,7 @@ export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, o
 
   if (post.kind === "narration") {
     return (
-      <article data-post-id={post.id} className="group rounded-2xl px-4 py-7">
+      <article data-post-id={post.id} className={`group rounded-2xl px-4 py-7 ${selected ? "bg-ink/[0.06]" : ""}`}>
         {editing ? (
           body
         ) : (
@@ -170,7 +172,10 @@ export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, o
   const character = post.character!;
   return (
     // 배포용: 아바타 옆에 이름·시각, 그 아래 말풍선. 말풍선은 아바타 쪽 위 모서리만 덜 둥글게.
-    <article data-post-id={post.id} className="group flex gap-3 px-1 py-3 md:gap-4">
+    <article
+      data-post-id={post.id}
+      className={`group flex gap-3 rounded-2xl px-1 py-3 md:gap-4 ${selected ? "bg-ink/[0.06]" : ""}`}
+    >
       <Avatar character={character} size={44} className="mt-0.5 rounded-full" />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2.5 pl-1">

@@ -113,6 +113,12 @@ const ITEM_SPACE = {
 export type ItemKind = keyof typeof ITEM_SPACE;
 
 /** 방문자가 이 글을 볼 수 있는지. 회원이거나 글이 없으면 true (없는 글은 원래 처리대로 404). */
+/** 글·문서·이미지가 든 게시판 id (없는 글이면 null) */
+export async function itemSpaceId(kind: ItemKind, id: number) {
+  const [row] = await ITEM_SPACE[kind](id);
+  return row?.space_id ?? null;
+}
+
 export async function canViewItem(viewer: Viewer, kind: ItemKind, id: number) {
   if (viewer.kind === "member") return true;
   const rows = await ITEM_SPACE[kind](id);
