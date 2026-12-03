@@ -10,6 +10,8 @@ import {
   HOME_IMAGE_MAX_BYTES,
   isHomeAssetKey,
   normalizeHomeImage,
+  normalizeOgImage,
+  OG_IMAGE_KEY,
   pruneBlockAssets,
   saveAsset,
   LOGO_MAX_BYTES,
@@ -21,19 +23,20 @@ import { blockAssetKey } from "@/lib/home-design";
 import { normalizeSettings } from "@/lib/site-settings-shared";
 import { savePublicSite } from "@/lib/visitor";
 
-/** 사이트 제목·홈 문구·테마 색 저장 (배포용). 회원 누구나 바꿀 수 있는 공용 설정이다. */
+/** 사이트 제목·설명·홈 문구·테마 색 저장 (배포용). 회원 누구나 바꿀 수 있는 공용 설정이다. */
 export async function saveSite(form: FormData): Promise<{ error?: string }> {
   await requireUser();
   const get = (k: string) => String(form.get(k) ?? "");
   const current = await getSiteSettings();
+  // 이 폼에 없는 값(로고 칠하기, 홈 꾸미기, 비밀글, 공개 사이트)은 지금 값을 그대로 둔다.
   const settings = normalizeSettings({
+    ...current,
     title: get("title"),
+    description: get("description"),
     homeName: get("homeName"),
     homeText: get("homeText"),
     homeSince: get("homeSince") || null,
     theme: { paper: get("paper"), ink: get("ink"), point: get("point") || null, corners: get("corners") },
-    logoTint: current.logoTint,
-    home: current.home,
   });
   await saveSiteSettings(settings);
   refresh();
@@ -75,6 +78,32 @@ export async function setLogoTint(tint: boolean): Promise<{ error?: string }> {
   return {};
 }
 
+// ---------- 링크 미리보기 이미지 ----------
+
+/** 링크 미리보기 이미지(og:image)를 올린다. 1200×630 JPEG 로 잘라 다시 인코딩해 둔다. */
+export async function uploadOgImage(form: FormData): Promise<{ error?: string; version?: number }> {
+  await requireUser();
+  const file = form.get("image");
+  if (!(file instanceof File) || file.size === 0) return { error: "이미지를 고르세요." };
+  if (file.size > HOME_IMAGE_MAX_BYTES) return { error: "이미지는 10MB 이하만 올릴 수 있습니다." };
+  const raw = Buffer.from(await file.arrayBuffer());
+  if (!sniffImage(raw)) return { error: "PNG, JPG, WEBP, GIF 이미지만 올릴 수 있습니다." };
+  try {
+    await saveAsset(OG_IMAGE_KEY, await normalizeOgImage(raw));
+  } catch {
+    return { error: "이미지를 읽을 수 없습니다." };
+  }
+  refresh();
+  return { version: (await getSiteSettings()).ogImageVersion ?? Date.now() };
+}
+
+/** 올린 링크 미리보기 이미지를 지운다 (홈 대표 이미지나 아이콘으로 돌아간다). */
+export async function removeOgImage(): Promise<{ error?: string }> {
+  await requireUser();
+  await deleteAsset(OG_IMAGE_KEY);
+  refresh();
+  return {};
+}
 
 // ---------- 홈 꾸미기 ----------
 

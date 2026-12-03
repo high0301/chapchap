@@ -10,6 +10,8 @@ export type SiteSettingsWithLogo = SiteSettings & {
   /** 홈 배경·대표 이미지 버전 (없으면 null) */
   homeBgVersion: number | null;
   homeImageVersion: number | null;
+  /** 링크 미리보기 이미지 버전 (없으면 null) */
+  ogImageVersion: number | null;
 };
 
 const assetVersion = (key: string) =>
@@ -17,11 +19,14 @@ const assetVersion = (key: string) =>
 
 /** 사이트 설정 (요청마다 한 번 읽는다). 빌드 때는 DB 가 없으므로 요청 시점에만 부른다. */
 export const getSiteSettings = cache(async (): Promise<SiteSettingsWithLogo> => {
-  const [row] = await sql<{ data: unknown; logo_version: string | null; bg_version: string | null; image_version: string | null }[]>`
+  const [row] = await sql<
+    { data: unknown; logo_version: string | null; bg_version: string | null; image_version: string | null; og_version: string | null }[]
+  >`
     select s.data,
       ${assetVersion("logo")} as logo_version,
       ${assetVersion("home_bg")} as bg_version,
-      ${assetVersion("home_image")} as image_version
+      ${assetVersion("home_image")} as image_version,
+      ${assetVersion("og_image")} as og_version
     from site_settings s where s.id = 1`;
   const v = (x: string | null | undefined) => (x ? Number(x) : null);
   return {
@@ -29,6 +34,7 @@ export const getSiteSettings = cache(async (): Promise<SiteSettingsWithLogo> => 
     logoVersion: v(row?.logo_version),
     homeBgVersion: v(row?.bg_version),
     homeImageVersion: v(row?.image_version),
+    ogImageVersion: v(row?.og_version),
   };
 });
 
@@ -68,6 +74,25 @@ export async function saveLogo(png: Buffer) {
 
 export async function deleteLogo() {
   await sql`delete from site_assets where key = 'logo'`;
+}
+
+// ---------- 링크 미리보기 이미지 (og:image) ----------
+
+export const OG_IMAGE_KEY = "og_image";
+export const OG_IMAGE_WIDTH = 1200;
+export const OG_IMAGE_HEIGHT = 630;
+
+/**
+ * 링크 미리보기 이미지는 1200×630 으로 가운데를 맞춰 잘라 JPEG 로 다시 인코딩한다.
+ * WebP 는 미리보기를 못 그리는 메신저가 있어 JPEG 로 둔다. 메타데이터는 버린다.
+ */
+export async function normalizeOgImage(input: Buffer) {
+  return sharp(input, { limitInputPixels: 60_000_000 })
+    .rotate()
+    .resize(OG_IMAGE_WIDTH, OG_IMAGE_HEIGHT, { fit: "cover" })
+    .flatten({ background: "#ffffff" })
+    .jpeg({ quality: 85, mozjpeg: true })
+    .toBuffer();
 }
 
 // ---------- 홈 이미지 (배경 / 대표) ----------

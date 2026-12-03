@@ -15,6 +15,7 @@ import { SecretSettings } from "./secret-settings";
 import { VisitorSettingsForm } from "./visitor-settings";
 import { SiteSettingsForm } from "./site-settings-form";
 import { LogoSettings } from "./logo-settings";
+import { OgImageSettings } from "./og-image-settings";
 import { MenuSettings } from "./menu-settings";
 import { HomeSettings } from "./home-settings";
 import { listSpaces, spaceItemCounts, spaceName } from "@/lib/spaces";
@@ -71,6 +72,7 @@ async function CommonSettings() {
   return (
     <>
       <SiteSettingsForm initial={site} />
+      <OgImageSettings version={site.ogImageVersion} />
       <HomeSettings
         initial={site.home}
         bgVersion={site.homeBgVersion}

@@ -37,6 +37,8 @@ export const menuTarget = (key: MenuTarget) => MENU_TARGETS.find((t) => t.key ==
 
 export type SiteSettings = {
   title: string;
+  /** 사이트 소개 한두 줄. 링크 미리보기(Open Graph)·검색 설명에 쓴다. 비우면 홈 문구를 쓴다. */
+  description: string;
   /** 홈 가운데 상자의 대제목 줄 (예전 이름은 "이름"이라 키는 homeName 그대로 둔다) */
   homeName: string;
   /** 홈 가운데 상자의 문구 (줄바꿈으로 여러 줄) */
@@ -58,6 +60,7 @@ export type SiteSettings = {
 };
 
 export const SITE_TITLE_MAX = 40;
+export const SITE_DESCRIPTION_MAX = 160;
 export const HOME_NAME_MAX = 40;
 export const HOME_TEXT_MAX = 300;
 
@@ -77,6 +80,7 @@ export const THEME_PRESETS = [
 
 export const DEFAULT_SETTINGS: SiteSettings = {
   title: "사이트 제목",
+  description: "",
   homeName: "대제목",
   homeText: "Settings 에서 이 문구를 바꿀 수 있습니다.",
   homeSince: null,
@@ -102,6 +106,7 @@ export function normalizeSettings(raw: unknown): SiteSettings {
   const since = typeof r.homeSince === "string" && DATE_RE.test(r.homeSince) ? r.homeSince : null;
   return {
     title: str(r.title, SITE_TITLE_MAX) || DEFAULT_SETTINGS.title,
+    description: str(r.description, SITE_DESCRIPTION_MAX).replace(/\s+/g, " "),
     homeName: str(r.homeName, HOME_NAME_MAX) || DEFAULT_SETTINGS.homeName,
     homeText:
       (typeof r.homeText === "string" ? r.homeText.normalize("NFC").replace(/\r\n/g, "\n").trim().slice(0, HOME_TEXT_MAX) : "") ||
@@ -118,6 +123,13 @@ export function normalizeSettings(raw: unknown): SiteSettings {
     secretPosts: r.secretPosts === true,
     publicSite: r.publicSite === true,
   };
+}
+
+/** 링크 미리보기에 쓸 설명: 정한 설명, 없으면 홈 문구(기본 문구는 빼고)를 한 줄로. */
+export function siteDescription(s: SiteSettings) {
+  if (s.description) return s.description;
+  if (s.homeText === DEFAULT_SETTINGS.homeText) return undefined;
+  return s.homeText.replace(/\s+/g, " ").slice(0, SITE_DESCRIPTION_MAX);
 }
 
 /** 상대 밝기 (WCAG) */

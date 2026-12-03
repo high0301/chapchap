@@ -10,6 +10,7 @@ import {
   HOME_TEXT_MAX,
   pointColor,
   pointText,
+  SITE_DESCRIPTION_MAX,
   SITE_TITLE_MAX,
   THEME_PRESETS,
   themeVars,
@@ -73,6 +74,14 @@ export function SiteSettingsForm({ initial }: { initial: SiteSettings }) {
           maxLength={SITE_TITLE_MAX}
           defaultValue={initial.title}
           required
+        />
+
+        <TextField
+          label="사이트 설명"
+          hint="링크를 공유할 때 미리보기에 제목과 같이 나오는 한두 줄 소개입니다. 비우면 홈 문구를 씁니다."
+          name="description"
+          maxLength={SITE_DESCRIPTION_MAX}
+          defaultValue={initial.description}
         />
 
         <div className="grid gap-8 md:grid-cols-2">
