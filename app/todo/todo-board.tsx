@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
+import { unstable_isUnrecognizedActionError, unstable_rethrow, useRouter } from "next/navigation";
 import { animate, utils } from "animejs";
 import { ConfirmDialog } from "@/app/components/confirm-dialog";
 import { FormError } from "@/app/components/field";
@@ -48,12 +49,47 @@ export function TodoHeader({ children }: { children?: ReactNode }) {
   );
 }
 
+/** 서버 액션 응답을 이만큼 기다려도 없으면 페이지를 새로 불러온다 */
+const ACTION_TIMEOUT_MS = 15_000;
+
+/**
+ * 투두의 서버 액션을 부른다.
+ * Next 는 서버 액션을 한 번에 하나씩 차례로 보내므로, 하나가 응답 없이 멈추면(백그라운드에 있다 돌아와 끊긴 연결 등)
+ * 그 뒤의 체크·추가도 모두 멈춰 무한 로딩이 된다. 그래서 오래 걸리면 페이지를 새로 불러와 줄을 비운다.
+ * 앱을 띄워 둔 사이 새로 배포돼 액션을 찾지 못하면 바로 새로 불러오고, 연결이 끊겨 실패하면 오류를 돌려준다.
+ */
+async function run<T extends { error?: string }>(action: () => Promise<T>): Promise<Partial<T>> {
+  const timer = setTimeout(() => location.reload(), ACTION_TIMEOUT_MS);
+  try {
+    return await action();
+  } catch (e) {
+    unstable_rethrow(e); // 세션이 끝나 로그인 화면으로 보내는 경우
+    if (unstable_isUnrecognizedActionError(e)) location.reload();
+    return { error: "저장하지 못했어요. 연결을 확인하고 다시 해 주세요." } as Partial<T>;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** "both" 면 모든 칸을 나란히, 계정 id 면 그 사람 칸만 넓게 */
 type View = "both" | number;
 
 export function TodoBoard({ columns, meId }: { columns: TodoColumn[]; meId: number }) {
   const [view, setView] = useState<View>("both");
   const shown = (userId: number) => view === "both" || view === userId;
+  const router = useRouter();
+
+  // 설치한 앱은 닫지 않고 백그라운드에 오래 남는다. 처음 받은 목록을 계속 들고 있으면
+  // 상대가 바꾼 것·날이 바뀐 '매일 새로' 목록이 반영되지 않으므로, 돌아올 때마다 목록을 다시 받는다.
+  // 페이지를 새로 불러오지 않고 데이터만 받아 칸(Column)이 바꿔 끼우므로 화면이 깜빡이지 않는다.
+  // (그 사이 새로 배포됐으면 Next 가 알아서 페이지를 새로 불러온다)
+  useEffect(() => {
+    const onChange = () => {
+      if (document.visibilityState === "visible") router.refresh();
+    };
+    document.addEventListener("visibilitychange", onChange);
+    return () => document.removeEventListener("visibilitychange", onChange);
+  }, [router]);
 
   return (
     <>
@@ -134,6 +170,16 @@ function Column({
   // 처음 받은 항목은 차례로 들어오고, 새로 추가한 항목은 바로 들어온다.
   const [initialIds] = useState(() => column.todos.map((t) => t.id));
 
+  // 돌아와서 목록을 다시 받으면(TodoBoard) 새 값으로 바꿔 끼운다. 다시 마운트하지 않으므로 등장 모션은 새 항목에만 나온다.
+  const [prevColumn, setPrevColumn] = useState(column);
+  if (column !== prevColumn) {
+    setPrevColumn(column);
+    setTodos(column.todos);
+    setDaily(column.daily);
+    setLocked(column.locked);
+    setGifts(column.gifts);
+  }
+
   const done = todos.filter((t) => t.done).length;
   const percent = todos.length ? Math.round((done / todos.length) * 100) : 0;
   // 지난번 선물을 받은 목록이 남아 있으면 그걸 다 지워야 다시 잠글 수 있다.
@@ -156,7 +202,7 @@ function Column({
   async function toggle(todo: Todo) {
     const next = !todo.done;
     setTodos((list) => list.map((t) => (t.id === todo.id ? { ...t, done: next } : t)));
-    const r = await setTodoDone(todo.id, next, lastLineId.current);
+    const r = await run(() => setTodoDone(todo.id, next, lastLineId.current));
     setError(r.error);
     if (r.error) setTodos((list) => list.map((t) => (t.id === todo.id ? { ...t, done: todo.done } : t)));
     else if (r.reward) {
@@ -170,13 +216,13 @@ function Column({
   }
 
   async function lock() {
-    const r = await lockTodos();
+    const r = await run(lockTodos);
     setError(r.error);
     if (!r.error) setLocked(true);
   }
 
   async function unlock() {
-    const r = await unlockTodos();
+    const r = await run(unlockTodos);
     setError(r.error);
     if (!r.error) setLocked(false);
     setConfirmUnlock(false);
@@ -184,21 +230,21 @@ function Column({
 
   async function remove(id: number) {
     setTodos((list) => list.filter((t) => t.id !== id));
-    setError((await deleteTodo(id)).error);
+    setError((await run(() => deleteTodo(id))).error);
   }
 
   async function clearDone() {
     setTodos((list) => list.filter((t) => !t.done));
-    setError((await clearDoneTodos()).error);
+    setError((await run(clearDoneTodos)).error);
   }
 
   async function changeDaily() {
     const next = !daily;
     setDaily(next);
-    const r = await setTodoDaily(next);
+    const r = await run(() => setTodoDaily(next));
     setError(r.error);
     if (r.error) setDaily(!next);
-    setTodos(r.todos);
+    if (r.todos) setTodos(r.todos);
   }
 
   return (
@@ -537,18 +583,42 @@ function Progress({ percent }: { percent: number }) {
   );
 }
 
+/** 쓰던 할 일 문구. 페이지를 새로 불러와도(run, 새 배포) 이어 쓸 수 있게 이 탭 동안 남겨 둔다. */
+const DRAFT_KEY = "todo-draft";
+
+const noSubscribe = () => () => {};
+
+function readDraft() {
+  try {
+    return sessionStorage.getItem(DRAFT_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
 function AddTodo({ onAdd, onError }: { onAdd: (todo: Todo) => void; onError: (error: string | undefined) => void }) {
-  const [value, setValue] = useState("");
+  // 서버 화면에는 저장소가 없으므로 처음엔 빈 칸이고, 브라우저에 붙으면 남겨 둔 문구로 채운다. 고치기 시작하면 edited 를 쓴다.
+  const saved = useSyncExternalStore(noSubscribe, readDraft, () => "");
+  const [edited, setEdited] = useState<string | null>(null);
+  const value = edited ?? saved;
   const [pending, setPending] = useState(false);
+
+  function change(next: string) {
+    setEdited(next);
+    try {
+      if (next) sessionStorage.setItem(DRAFT_KEY, next);
+      else sessionStorage.removeItem(DRAFT_KEY);
+    } catch {}
+  }
 
   async function submit() {
     if (!value.trim() || pending) return;
     setPending(true);
-    const r = await addTodo(value);
+    const r = await run(() => addTodo(value));
     setPending(false);
     if (r.todo) {
       onAdd(r.todo);
-      setValue("");
+      change("");
     } else onError(r.error);
   }
 
@@ -562,7 +632,7 @@ function AddTodo({ onAdd, onError }: { onAdd: (todo: Todo) => void; onError: (er
     >
       <input
         value={value}
-        onChange={(e) => setValue(e.target.value)}
+        onChange={(e) => change(e.target.value)}
         maxLength={TODO_MAX_LENGTH}
         placeholder="할 일 추가"
         aria-label="할 일 추가"
