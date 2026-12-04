@@ -49,6 +49,7 @@ async function Form({ params }: { params: Promise<{ id: string }> }) {
             title: log.title,
             characterIds: log.characters.map((c) => c.id),
             sides: Object.fromEntries(log.characters.map((c) => [c.id, c.side])),
+            bubbleSides: Object.fromEntries(log.characters.map((c) => [c.id, c.bubbleSide])),
             category: log.category?.name ?? null,
             prevLogId: log.prev?.id ?? null,
             secret: log.secret,

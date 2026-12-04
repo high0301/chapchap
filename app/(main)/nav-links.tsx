@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { useEffect, useSyncExternalStore } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
+import { Swiper, SwiperSlide } from "swiper/react";
+import { FreeMode } from "swiper/modules";
+import "swiper/css";
+import "swiper/css/free-mode";
 
 type Group = "main" | "account";
 /** base·spaceId·isDefault: 게시판 메뉴 (같은 종류가 여럿이면 ?s= 로 지금 화면을 가린다) */
@@ -66,10 +70,9 @@ export function NavLinksView({
   space?: string | null;
 }) {
   const minor = group === "account";
+  const mobile = useMobile();
   const links = group === "account" ? LINKS.account : (items ?? []);
-  return (
-    <nav className={minor ? "flex flex-col" : "flex items-center gap-1 md:flex-col md:items-stretch md:gap-1"}>
-      {links.map((l) => {
+  const rendered = links.map((l) => {
         const base = l.base ?? l.href;
         const onPage = !!pathname && (pathname === base || pathname.startsWith(base + "/"));
         // 게시판 메뉴: ?s= 가 이 게시판이거나, ?s= 가 없고 이 게시판이 그 종류의 기본 게시판일 때
@@ -87,7 +90,41 @@ export function NavLinksView({
             {l.label}
           </Link>
         );
-      })}
+      });
+
+  // 모바일 위쪽 메뉴 줄은 swiper 로 밀어서 본다. 끝 항목이 오른쪽 부가 메뉴 버튼·흐려지는 폭(56px)에 가리지 않게 끝을 비운다.
+  if (!minor && mobile) {
+    return (
+      <nav>
+        <Swiper modules={[FreeMode]} slidesPerView="auto" spaceBetween={4} freeMode slidesOffsetAfter={56}>
+          {links.map((l, i) => (
+            <SwiperSlide key={l.href} className="w-auto!">
+              {rendered[i]}
+            </SwiperSlide>
+          ))}
+        </Swiper>
+      </nav>
+    );
+  }
+
+  return (
+    <nav className={minor ? "flex flex-col" : "flex items-center gap-1 md:flex-col md:items-stretch md:gap-1"}>
+      {rendered}
     </nav>
+  );
+}
+
+const MOBILE = "(max-width: 47.999rem)";
+
+/** 모바일 화면인지. 서버 렌더 때는 모른다고 보고 기본(swiper 없는) 모양으로 그린다. */
+function useMobile() {
+  return useSyncExternalStore(
+    (onChange) => {
+      const mq = window.matchMedia(MOBILE);
+      mq.addEventListener("change", onChange);
+      return () => mq.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(MOBILE).matches,
+    () => false,
   );
 }

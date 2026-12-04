@@ -1,6 +1,5 @@
 "use server";
 
-import { createHash, timingSafeEqual } from "node:crypto";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createSession, destroySession } from "@/lib/auth";
@@ -10,6 +9,8 @@ import { DUMMY_HASH, hashPassword, verifyPassword } from "@/lib/password.mjs";
 import { safeNext } from "@/lib/next-path";
 import { hit, reset } from "@/lib/rate-limit";
 import { hasAnyUser, signupCode } from "@/lib/site-secrets";
+import { isSignupFull, MAX_USERS } from "@/lib/signup";
+import { createSuperSession, hashCode, isSuperLogin, newCode, sameSecret } from "@/lib/recovery";
 import { createVisitorSession, destroyVisitorSession, getVisitorSettings } from "@/lib/visitor";
 
 export type LoginState = { error?: string; username?: string };
@@ -30,6 +31,13 @@ export async function login(_prev: LoginState, form: FormData): Promise<LoginSta
     return { error: `시도가 너무 많습니다. ${minutes}분 뒤에 다시 시도하세요.`, username };
   }
 
+  // super 계정 (Railway 변수로 정한 복구용 계정). 아니면 보통 회원 로그인으로 넘어간다.
+  if (isSuperLogin(username, password)) {
+    reset(`login:user:${username}`);
+    await createSuperSession();
+    redirect("/recovery");
+  }
+
   const [user] = await sql<{ id: number; password_hash: string }[]>`
     select id, password_hash from users where username = ${username}`;
   const ok = await verifyPassword(password, user?.password_hash ?? DUMMY_HASH);
@@ -40,13 +48,8 @@ export async function login(_prev: LoginState, form: FormData): Promise<LoginSta
   redirect(safeNext(form.get("next")));
 }
 
-export type SignupState = { error?: string; username?: string; displayName?: string };
-
-function sameSecret(a: string, b: string) {
-  const ha = createHash("sha256").update(a).digest();
-  const hb = createHash("sha256").update(b).digest();
-  return timingSafeEqual(ha, hb);
-}
+/** recoveryCode: 가입이 끝나면 한 번만 보여 주는 개인 복구 코드 */
+export type SignupState = { error?: string; username?: string; displayName?: string; recoveryCode?: string };
 
 export async function signup(_prev: SignupState, form: FormData): Promise<SignupState> {
   const username = String(form.get("username") ?? "").trim().toLowerCase();
@@ -57,7 +60,8 @@ export async function signup(_prev: SignupState, form: FormData): Promise<Signup
   const keep = { username, displayName };
 
   // 첫 가입자(사이트 주인)는 코드 없이 가입한다. 그다음부터는 설정 화면의 초대 코드가 있어야 한다.
-  // (로그인하면 모든 로그를 볼 수 있으므로)
+  // (로그인하면 모든 로그를 볼 수 있으므로) 회원이 다 차면 가입을 받지 않는다.
+  if (await isSignupFull()) return { error: "지금은 가입을 받지 않습니다.", ...keep };
   const first = !(await hasAnyUser());
 
   // 가입 코드 무작위 대입 방지
@@ -75,61 +79,73 @@ export async function signup(_prev: SignupState, form: FormData): Promise<Signup
   if (password !== confirm) return { error: "비밀번호 확인이 일치하지 않습니다.", ...keep };
 
   const hash = await hashPassword(password);
+  const recoveryCode = newCode();
   const result = await sql.begin(async (tx) => {
-    // 코드 없이 가입하는 건 정말 첫 번째일 때만: 동시에 둘이 들어와도 한 명만 통과한다
+    // 코드 없이 가입하는 건 정말 첫 번째일 때만, 인원은 MAX_USERS 까지: 동시에 들어와도 차례로 확인한다
     await tx`select pg_advisory_xact_lock(hashtext('signup'))`;
-    if (first) {
-      const [row] = await tx<{ exists: boolean }[]>`select exists (select 1 from users)`;
-      if (row.exists) return { error: "taken" as const };
-    }
+    const [{ count }] = await tx<{ count: number }[]>`select count(*)::int as count from users`;
+    if (first && count > 0) return { error: "taken" as const };
+    if (count >= MAX_USERS) return { error: "full" as const };
     const [created] = await tx<{ id: number }[]>`
-      insert into users (username, display_name, password_hash)
-      values (${username}, ${displayName}, ${hash})
+      insert into users (username, display_name, password_hash, recovery_code_hash)
+      values (${username}, ${displayName}, ${hash}, ${hashCode(recoveryCode)})
       on conflict (username) do nothing
       returning id`;
     return created ? { id: created.id } : { error: "duplicate" as const };
   });
   if (result.error === "taken") return { error: "방금 다른 사람이 먼저 가입했습니다. 초대 코드를 받아 다시 가입하세요.", ...keep };
+  if (result.error === "full") return { error: "지금은 가입을 받지 않습니다.", ...keep };
   if (result.error === "duplicate") return { error: "이미 사용 중인 아이디입니다.", ...keep };
   if (!result.id) return { error: "가입하지 못했습니다.", ...keep };
   const user = { id: result.id };
 
   await createSession(user.id);
-  redirect("/home");
+  return { recoveryCode };
 }
 
-export type ResetState = { error?: string; username?: string };
+/** recoveryCode: 재설정이 끝나면 한 번만 보여 주는 새 개인 복구 코드 */
+export type ResetState = { error?: string; username?: string; recoveryCode?: string };
 
-// 메일 발송 수단이 없어 초대 코드로 본인 확인을 대신한다. 코드를 아는 사람만 쓰는 사이트라 이걸로 충분하다.
-// 주인이 로그인을 못 해 코드를 볼 수 없으면 Railway Variables 에 SIGNUP_CODE 를 넣어 그 값으로 재설정한다.
+/**
+ * 메일 발송 수단이 없어 사람마다 따로 갖는 코드로 본인 확인을 한다.
+ * 개인 복구 코드 또는 다른 회원·super 계정이 만들어 준 1회용 재설정 코드 (1시간). 어느 쪽이든 쓰면 없어지고 새 복구 코드를 준다.
+ */
 export async function resetPassword(_prev: ResetState, form: FormData): Promise<ResetState> {
   const username = String(form.get("username") ?? "").trim().toLowerCase().slice(0, 32);
   const password = String(form.get("password") ?? "");
   const confirm = String(form.get("passwordConfirm") ?? "");
-  const code = String(form.get("code") ?? "").trim();
+  const code = String(form.get("code") ?? "").slice(0, 100);
   const keep = { username };
 
-  // 가입 코드 무작위 대입 방지 (가입과 같은 코드라 같은 제한을 함께 쓴다)
-  const limit = hit(`signup:ip:${clientIp(await headers())}`, 10, 60 * 60 * 1000);
-  if (!limit.ok) return { error: "시도가 너무 많습니다. 잠시 뒤에 다시 시도하세요.", ...keep };
+  // 코드 무작위 대입 방지 (IP·아이디별)
+  const byIp = hit(`reset:ip:${clientIp(await headers())}`, 10, 60 * 60 * 1000);
+  const byUser = hit(`reset:user:${username}`, 10, 60 * 60 * 1000);
+  if (!byIp.ok || !byUser.ok) return { error: "시도가 너무 많습니다. 잠시 뒤에 다시 시도하세요.", ...keep };
 
   if (!username) return { error: "아이디를 입력하세요.", ...keep };
-  if (!sameSecret(code.toUpperCase(), (await signupCode()).toUpperCase())) {
-    return { error: "초대 코드가 올바르지 않습니다.", ...keep };
-  }
+  if (!code.trim()) return { error: "복구 코드 또는 재설정 코드를 입력하세요.", ...keep };
   if (password.length < 10 || password.length > 200) return { error: "비밀번호는 10자 이상이어야 합니다.", ...keep };
   if (password !== confirm) return { error: "비밀번호 확인이 일치하지 않습니다.", ...keep };
 
   const hash = await hashPassword(password);
+  const codeHash = hashCode(code);
+  const recoveryCode = newCode();
+  // 코드 확인과 사용 처리를 한 문장으로 해서 같은 코드를 두 번 쓸 수 없다.
   const [user] = await sql<{ id: number }[]>`
-    update users set password_hash = ${hash} where username = ${username} returning id`;
-  if (!user) return { error: "없는 아이디입니다.", ...keep };
+    update users
+    set password_hash = ${hash}, recovery_code_hash = ${hashCode(recoveryCode)},
+        reset_code_hash = null, reset_code_expires_at = null
+    where username = ${username}
+      and (recovery_code_hash = ${codeHash} or (reset_code_hash = ${codeHash} and reset_code_expires_at > now()))
+    returning id`;
+  if (!user) return { error: "아이디 또는 코드가 올바르지 않습니다.", ...keep };
 
   // 다른 기기에 남은 로그인은 모두 끊고, 지금 기기로 새로 로그인한다.
   await sql`delete from sessions where user_id = ${user.id}`;
   reset(`login:user:${username}`);
+  reset(`reset:user:${username}`);
   await createSession(user.id);
-  redirect("/home");
+  return { recoveryCode };
 }
 
 export async function logout() {

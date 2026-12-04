@@ -15,8 +15,10 @@ import {
   addCharacterImage,
   deleteCharacterImage,
   renameCharacterImage,
+  updateCharacterImageCrop,
   type CharacterFormState,
 } from "./actions";
+import { StandingCrop } from "./standing-crop";
 
 const KIND_LABEL: Record<CharacterImageKind, string> = { standing: "스탠딩", profile: "프로필" };
 
@@ -62,6 +64,8 @@ function AddImageForm({ characterId }: { characterId: number }) {
   const [state, action, pending] = useActionState<CharacterFormState, FormData>(addCharacterImage, {});
   const [kind, setKind] = useState<CharacterImageKind>("standing");
   const [preview, setPreview] = useState<string | null>(null);
+  // 배포용: 스탠딩이 모바일에서 좌우로 잘릴 때 가운데로 둘 가로 위치
+  const [cropX, setCropX] = useState(50);
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
@@ -87,6 +91,7 @@ function AddImageForm({ characterId }: { characterId: number }) {
       className="mt-8 flex flex-wrap items-end gap-6 box-soft p-5">
       <input type="hidden" name="characterId" value={characterId} />
       <input type="hidden" name="kind" value={kind} />
+      <input type="hidden" name="cropX" value={cropX} />
 
       <label
         className={`flex shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-lg bg-wash/70 transition-colors hover:bg-wash ${
@@ -108,9 +113,12 @@ function AddImageForm({ characterId }: { characterId: number }) {
           onChange={(e) => {
             const f = e.target.files?.[0];
             setPreview(f ? URL.createObjectURL(f) : null);
+            setCropX(50);
           }}
         />
       </label>
+
+      {kind === "standing" && preview && <StandingCrop src={preview} value={cropX} onChange={setCropX} />}
 
       <div className="flex min-w-[14rem] flex-1 flex-col gap-4">
         <div>
@@ -164,6 +172,9 @@ function ImageCard({ image }: { image: CharacterImage }) {
   const [confirming, setConfirming] = useState(false);
   const [pending, start] = useTransition();
   const [loaded, setLoaded] = useState(false);
+  // 배포용: 스탠딩의 모바일 자르기 위치 조절
+  const [adjusting, setAdjusting] = useState(false);
+  const [cropX, setCropX] = useState(image.cropX);
   const url = characterImageUrl(image.id);
 
   function save() {
@@ -212,6 +223,46 @@ function ImageCard({ image }: { image: CharacterImage }) {
         className="mt-2 w-full border-b border-transparent bg-transparent py-0.5 text-center text-[13px] hover:border-line-soft focus:border-ink focus:outline-none"
       />
       {error && <p className="mt-1 text-center text-[11px] text-danger">{error}</p>}
+      {image.kind === "standing" &&
+        (adjusting ? (
+          <div className="mt-2 flex flex-col items-center gap-2">
+            <StandingCrop src={`${url}?w=480`} value={cropX} onChange={setCropX} disabled={pending} />
+            <div className="flex gap-3 text-[11px]">
+              <button
+                type="button"
+                onClick={() => {
+                  setCropX(image.cropX);
+                  setAdjusting(false);
+                }}
+                className="text-muted hover:text-ink"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() =>
+                  start(async () => {
+                    const res = await updateCharacterImageCrop(image.id, cropX);
+                    setError(res.error);
+                    if (!res.error) setAdjusting(false);
+                  })
+                }
+                className="font-semibold text-ink"
+              >
+                저장
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setAdjusting(true)}
+            className="mt-1 block w-full text-center text-[11px] text-muted hover:text-ink"
+          >
+            모바일 위치
+          </button>
+        ))}
       <button
         type="button"
         onClick={() => setConfirming(true)}

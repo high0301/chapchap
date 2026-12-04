@@ -37,7 +37,7 @@ export function AuthLayout({ title, footer, children }: { title: ReactNode; foot
       <div className="w-full max-w-[360px]">
         <h1 className="label-caps mb-14 text-center text-[13px] text-ink">{title}</h1>
         {children}
-        <p className="mt-10 text-center text-xs text-muted">{footer}</p>
+        <div className="mt-10 text-center text-xs text-muted">{footer}</div>
       </div>
     </main>
   );

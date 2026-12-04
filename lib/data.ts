@@ -151,8 +151,8 @@ export type LogDetail = {
   createdBy: number | null;
   /** 비밀글 */
   secret: boolean;
-  /** side: 스탠딩이 서는 쪽. null 이면 보는 사람 기준(내 캐릭터 오른쪽) */
-  characters: (CharacterWithOwner & { side: StandingSide | null })[];
+  /** side: 스탠딩이 서는 쪽. null 이면 보는 사람 기준(내 캐릭터 오른쪽). bubbleSide: 말풍선이 붙는 쪽. null 이면 왼쪽 */
+  characters: (CharacterWithOwner & { side: StandingSide | null; bubbleSide: StandingSide | null })[];
   category: LogCategory | null;
   /** 바로 앞 / 바로 뒤에 이어지는 로그 */
   prev: GalleryLogRef | null;
@@ -181,9 +181,9 @@ export async function getLog(id: number): Promise<LogDetail | null> {
         from logs n where n.prev_log_id = l.id) as next
     from logs l where l.id = ${id}`;
   if (!log) return null;
-  const chars = await sql<(CharacterRow & { owner_id: number; owner_name: string; side: StandingSide | null })[]>`
+  const chars = await sql<(CharacterRow & { owner_id: number; owner_name: string; side: StandingSide | null; bubble_side: StandingSide | null })[]>`
     select c.id, coalesce(c.short_name, c.name) as name, c.avatar is not null as has_avatar, c.updated_at,
-           c.owner_id, u.display_name as owner_name, lc.side
+           c.owner_id, u.display_name as owner_name, lc.side, lc.bubble_side
     from log_characters lc
     join characters c on c.id = lc.character_id
     join users u on u.id = c.owner_id
@@ -196,7 +196,7 @@ export async function getLog(id: number): Promise<LogDetail | null> {
     logDate: log.log_date,
     createdBy: log.created_by,
     secret: log.secret,
-    characters: chars.map((r) => ({ ...toCharacterRef(r), ownerId: r.owner_id, ownerName: r.owner_name, side: r.side })),
+    characters: chars.map((r) => ({ ...toCharacterRef(r), ownerId: r.owner_id, ownerName: r.owner_name, side: r.side, bubbleSide: r.bubble_side })),
     category: log.category,
     prev: log.prev,
     next: log.next,
@@ -223,6 +223,7 @@ type PostRow = {
   bookmark: Bookmark | null;
   standing_image_id: number | null;
   avatar_image_id: number | null;
+  standing_crop_x: number | null;
 };
 
 const iso = (v: string) => new Date(v).toISOString();
@@ -259,11 +260,13 @@ function toPost(r: PostRow): Post {
     bookmark: r.deleted_at || !r.bookmark ? null : toBookmark(r.bookmark),
     standingImageId: r.deleted_at ? null : r.standing_image_id,
     avatarImageId: r.deleted_at ? null : r.avatar_image_id,
+    standingCropX: r.deleted_at ? null : r.standing_crop_x,
   };
 }
 
 const postColumns = () => sql`
   p.standing_image_id, p.avatar_image_id,
+  (select ci.crop_x from character_images ci where ci.id = p.standing_image_id) as standing_crop_x,
   p.id, p.log_id, p.kind, p.body, p.rev, p.author_id, p.created_at, p.edited_at, p.deleted_at, p.dice,
   c.id as character_id, coalesce(c.short_name, c.name) as character_name,
   c.avatar is not null as character_has_avatar, c.updated_at as character_updated_at,
@@ -398,13 +401,13 @@ export async function listLogExcerpts(ids: number[] | null, { headSize = 3, body
 export async function listCharacterImages(characterIds: number[]): Promise<Map<number, CharacterImage[]>> {
   const map = new Map<number, CharacterImage[]>();
   if (characterIds.length === 0) return map;
-  const rows = await sql<{ id: number; character_id: number; kind: CharacterImage["kind"]; keyword: string }[]>`
-    select id, character_id, kind, keyword from character_images
+  const rows = await sql<{ id: number; character_id: number; kind: CharacterImage["kind"]; keyword: string; crop_x: number }[]>`
+    select id, character_id, kind, keyword, crop_x from character_images
     where character_id in ${sql(characterIds)}
     order by character_id, kind, id`;
   for (const r of rows) {
     const list = map.get(r.character_id) ?? [];
-    list.push({ id: r.id, kind: r.kind, keyword: r.keyword });
+    list.push({ id: r.id, kind: r.kind, keyword: r.keyword, cropX: r.crop_x });
     map.set(r.character_id, list);
   }
   return map;

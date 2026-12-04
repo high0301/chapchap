@@ -3,14 +3,15 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { cx } from "@/lib/cx";
 import { listCustomEmojis } from "@/lib/emojis";
-import { EmptyState } from "@/app/components/empty-state";
 import { PageShell } from "@/app/components/page-shell";
 import { CustomEmojis } from "./custom-emojis";
 import { signupCode, signupCodeFromEnv } from "@/lib/site-secrets";
 import { InviteCode } from "./invite-code";
 import { getSiteSettings } from "@/lib/site-settings";
 import { getVisitorSettings } from "@/lib/visitor";
+import { sql } from "@/lib/db";
 import { PublicSiteSettings } from "./public-site-settings";
+import { RecoverySettings } from "./recovery-settings";
 import { SecretSettings } from "./secret-settings";
 import { VisitorSettingsForm } from "./visitor-settings";
 import { SiteSettingsForm } from "./site-settings-form";
@@ -54,7 +55,7 @@ async function Tabs({ searchParams }: { searchParams: Promise<Record<string, str
           </Link>
         ))}
       </nav>
-      {tab === "common" ? <CommonSettings /> : <EmptyState compact>아직 개인 설정이 없습니다.</EmptyState>}
+      {tab === "common" ? <CommonSettings /> : <PersonalSettings />}
     </>
   );
 }
@@ -94,4 +95,14 @@ async function CommonSettings() {
       </Suspense>
     </>
   );
+}
+
+async function PersonalSettings() {
+  const user = await requireUser();
+  const rows = await sql<{ id: number; username: string; display_name: string; has_code: boolean }[]>`
+    select id, username, display_name, recovery_code_hash is not null as has_code from users order by id`;
+  const others = rows
+    .filter((r) => r.id !== user.id)
+    .map((r) => ({ id: r.id, username: r.username, displayName: r.display_name }));
+  return <RecoverySettings hasCode={rows.some((r) => r.id === user.id && r.has_code)} others={others} />;
 }

@@ -24,7 +24,7 @@ function makeCode() {
   return `${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8)}`;
 }
 
-/** 가입·비밀번호 재설정 코드 (초대 코드). SIGNUP_CODE 환경변수가 있으면 그 값. */
+/** 가입 코드 (초대 코드). SIGNUP_CODE 환경변수가 있으면 그 값. */
 export async function signupCode() {
   return process.env.SIGNUP_CODE || getOrCreate("signup_code", makeCode);
 }

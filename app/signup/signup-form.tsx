@@ -1,12 +1,25 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { Button } from "@/app/components/button";
 import { FormError, TextField } from "@/app/components/field";
+import { RecoveryCodeNotice } from "@/app/components/recovery-code";
 import { signup, type SignupState } from "../actions";
 
-export function SignupForm({ needCode }: { needCode: boolean }) {
+/**
+ * needCode: 첫 가입자(사이트 주인)가 아니면 초대 코드 칸을 보여 준다.
+ * loggedIn: 이미 로그인한 사람이면 홈으로 보낸다.
+ * 완료 뒤 로그인 쿠키가 심어져 화면이 다시 그려져도 이 컴포넌트가 그대로 남아 복구 코드를 보여 줄 수 있도록, 페이지가 아니라 여기서 보낸다.
+ */
+export function SignupForm({ needCode, loggedIn }: { needCode: boolean; loggedIn: boolean }) {
   const [state, action, pending] = useActionState<SignupState, FormData>(signup, {});
+  const leave = loggedIn && !state.recoveryCode;
+  useEffect(() => {
+    if (leave) location.replace("/home");
+  }, [leave]);
+
+  if (state.recoveryCode) return <RecoveryCodeNotice code={state.recoveryCode} />;
+  if (leave) return null;
 
   return (
     <form action={action} className="flex flex-col gap-7">

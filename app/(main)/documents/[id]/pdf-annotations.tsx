@@ -400,7 +400,7 @@ export function MemoPopover({
             <p className="thin-scroll max-h-56 overflow-y-auto text-[12.5px] leading-[1.7] whitespace-pre-wrap break-words">
               <EmojiText text={memo.body} />
             </p>
-            <p className="mt-2 flex items-center gap-3 text-[10.5px] text-muted tabular-nums">
+            <div className="mt-2 flex items-center gap-3 text-[10.5px] text-muted tabular-nums">
               <span title={formatDateTime(memo.createdAt)}>
                 {memo.authorName ?? "알 수 없음"} · {formatShort(memo.createdAt)}
                 {memo.updatedAt !== memo.createdAt && " (고침)"}
@@ -415,7 +415,7 @@ export function MemoPopover({
                   </button>
                 </>
               )}
-            </p>
+            </div>
             {renderReactions?.("memo", memo.id)}
             <Comments
               memo={memo}
@@ -489,7 +489,7 @@ function Comments({
           {memo.comments.map((c) => (
             <li key={c.id} className="group/comment">
               <p className="text-[12px] leading-[1.65] whitespace-pre-wrap break-words"><EmojiText text={c.body} /></p>
-              <p className="mt-0.5 flex items-center gap-2 text-[10px] text-muted tabular-nums">
+              <div className="mt-0.5 flex items-center gap-2 text-[10px] text-muted tabular-nums">
                 <span title={formatDateTime(c.createdAt)}>
                   {c.authorName ?? "알 수 없음"} · {formatShort(c.createdAt)}
                 </span>
@@ -502,7 +502,7 @@ function Comments({
                     지우기
                   </button>
                 )}
-              </p>
+              </div>
               {renderReactions?.("memoComment", c.id)}
             </li>
           ))}

@@ -2,10 +2,12 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { animate } from "animejs";
-import { characterImageUrl, PORTRAIT_WIDTHS, type Post, type StandingSide } from "@/lib/types";
+import { characterImageUrl, PORTRAIT_WIDTHS, STANDING_EDGE_FADE, type Post, type StandingSide } from "@/lib/types";
 
 /** 스탠딩 한쪽이 차지할 수 있는 최대 너비 (로그 영역 너비 대비) */
 const MAX_WIDTH_RATIO = 0.5;
+/** 이 너비보다 좁으면(모바일) 가로로 넓은 스탠딩을 줄이지 않고 좌우를 흐리게 잘라 보인다 */
+const MOBILE_MAX = 768;
 
 type Side = StandingSide;
 
@@ -20,11 +22,14 @@ export function StandingStage({
   meId,
   characters,
   scrollRef,
+  front,
 }: {
   posts: Post[];
   meId: number;
   characters: { id: number; side: Side | null }[];
   scrollRef: RefObject<HTMLDivElement | null>;
+  /** 배포용: 배경 대신 글 앞에 절반 크기로 띄운다 (모바일 스탠딩 보기) */
+  front?: boolean;
 }) {
   const [box, setBox] = useState({ width: 0, height: 0, scrollbar: 0 });
   const [lastVisibleId, setLastVisibleId] = useState<number>(Infinity);
@@ -85,10 +90,11 @@ export function StandingStage({
   };
 
   if (box.width === 0) return null;
-  const maxWidth = Math.floor(box.width * MAX_WIDTH_RATIO);
+  const scale = front ? 0.5 : 1;
+  const maxWidth = Math.floor(box.width * MAX_WIDTH_RATIO * scale);
 
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+    <div aria-hidden className={`pointer-events-none absolute inset-0 overflow-hidden ${front ? "z-10" : ""}`}>
       {(["left", "right"] as const).map((side) => {
         const post = pick(side);
         return post ? (
@@ -96,9 +102,11 @@ export function StandingStage({
             key={`${side}:${post.standingImageId}`}
             side={side}
             imageId={post.standingImageId!}
+            cropX={post.standingCropX ?? 50}
             maxWidth={maxWidth}
-            height={box.height}
+            height={box.height * scale}
             offset={side === "right" ? box.scrollbar : 0}
+            cropWide={box.width < MOBILE_MAX}
           />
         ) : null;
       })}
@@ -112,17 +120,26 @@ function Standing({
   maxWidth,
   height,
   offset,
+  cropWide,
+  cropX,
 }: {
   side: Side;
   imageId: number;
+  /** 잘릴 때 가운데로 둘 가로 위치 (이미지 너비의 %) */
+  cropX: number;
   maxWidth: number;
   height: number;
   offset: number;
+  cropWide: boolean;
 }) {
   const ref = useRef<HTMLImageElement>(null);
+  // 높이에 맞췄을 때 maxWidth 를 넘는 가로로 넓은 이미지인지 (불러온 뒤에 안다)
+  const [ratio, setRatio] = useState(0);
+  const crop = cropWide && ratio * height * 0.96 > maxWidth;
   const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
   // 전신은 보통 세로로 길어서 너비가 높이의 절반을 넘지 않는다고 보고 받을 크기를 고른다.
-  const need = Math.min(maxWidth, height * 0.5) * dpr;
+  // 잘라 보일 넓은 이미지는 높이를 지키므로 그만큼 큰 것을 받는다.
+  const need = (crop ? ratio * height * 0.96 : Math.min(maxWidth, height * 0.5)) * dpr;
   const w = PORTRAIT_WIDTHS.find((x) => x >= need) ?? PORTRAIT_WIDTHS[PORTRAIT_WIDTHS.length - 1];
 
   // 바뀔 때 옆에서 살짝 밀려 들어온다
@@ -146,8 +163,20 @@ function Standing({
       src={`${characterImageUrl(imageId)}?w=${w}`}
       alt=""
       decoding="async"
-      className="absolute bottom-0 h-[96%] w-auto object-contain object-bottom"
-      style={{ maxWidth, [side]: offset }}
+      onLoad={(e) => setRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
+      // 넓은 이미지는 높이를 지킨 채 가운데만 maxWidth 만큼 보이고, 잘린 좌우 끝은 흐리게
+      className={`absolute bottom-0 object-bottom ${crop ? "object-cover" : "w-auto object-contain"}`}
+      style={{
+        maxWidth,
+        width: crop ? maxWidth : undefined,
+        height: height * 0.96,
+        [side]: offset,
+        ...(crop && {
+          objectPosition: `${cropX}% bottom`,
+          maskImage: STANDING_EDGE_FADE,
+          WebkitMaskImage: STANDING_EDGE_FADE,
+        }),
+      }}
     />
   );
 }

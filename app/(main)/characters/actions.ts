@@ -178,8 +178,8 @@ export async function addCharacterImage(_prev: CharacterFormState, form: FormDat
   if (count >= CHARACTER_IMAGES_MAX) return { error: `추가 이미지는 ${CHARACTER_IMAGES_MAX}장까지 등록할 수 있습니다.` };
 
   const [row] = await sql`
-    insert into character_images (character_id, kind, keyword, image)
-    values (${characterId}, ${kind}, ${k.keyword}, ${image.data})
+    insert into character_images (character_id, kind, keyword, image, crop_x)
+    values (${characterId}, ${kind}, ${k.keyword}, ${image.data}, ${readCropX(form.get("cropX"))})
     on conflict (character_id, kind, keyword) do nothing
     returning id`;
   if (!row) return { error: `이미 같은 키워드의 ${kind === "profile" ? "프로필" : "스탠딩"} 이미지가 있습니다.` };
@@ -203,6 +203,26 @@ export async function renameCharacterImage(id: number, keyword: string): Promise
     if ((e as { code?: string }).code === "23505") return { error: "이미 같은 키워드가 있습니다." };
     throw e;
   }
+  refresh();
+  return { ok: Date.now() };
+}
+
+/** 배포용: 스탠딩의 모바일 자르기 가로 위치(0~100). 잘못된 값은 가운데로. */
+function readCropX(v: unknown) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 50;
+}
+
+/** 배포용: 등록한 스탠딩의 모바일 자르기 가로 위치를 바꾼다. */
+export async function updateCharacterImageCrop(id: number, cropX: number): Promise<CharacterFormState> {
+  const user = await requireUser();
+  if (!Number.isInteger(id)) return { error: "잘못된 요청입니다." };
+  const [row] = await sql`
+    update character_images ci set crop_x = ${readCropX(cropX)}
+    from characters c
+    where ci.id = ${id} and ci.kind = 'standing' and c.id = ci.character_id and c.owner_id = ${user.id} and c.deleted_at is null
+    returning ci.id`;
+  if (!row) return { error: "수정할 수 없는 이미지입니다." };
   refresh();
   return { ok: Date.now() };
 }

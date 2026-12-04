@@ -16,13 +16,14 @@ import { SoundToggle } from "./sound-toggle";
 import { SubMenu } from "./sub-menu";
 import { TodoFab } from "./todo-fab";
 import { VersionPopup } from "./version-popup";
+import { UpdateDonePopup } from "./update-done-popup";
 import { getVersionNotice } from "@/lib/version-notice";
 
 /*
   배포용 레이아웃: 사이드바는 화면 위에 떠 있는 둥근 상자다.
   - 데스크톱: 왼쪽 위에 세로로 떠 있고, 본문은 그 폭만큼(SIDEBAR_GUTTER) 왼쪽 여백을 둬서 겹치지 않는다.
   - 모바일: 위쪽에 가로로 떠 있는 메뉴 줄이고, 본문은 그 높이만큼 위 여백을 둔다.
-  부가 메뉴(캐릭터, 설정, 알림, 효과음, 로그아웃)는 왼쪽 아래 떠 있는 버튼(SubMenu)에서 연다.
+  부가 메뉴(캐릭터, 설정, 알림, 효과음, 로그아웃)는 떠 있는 버튼(SubMenu)에서 연다. 데스크톱은 왼쪽 아래, 모바일은 위쪽 메뉴 줄 오른쪽 끝.
 */
 export default function MainLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -47,8 +48,8 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
           {/* 로고: app/theme.css · /site-theme.css 의 .site-logo (Settings 에서 바꾼다) */}
           <span aria-hidden className="site-logo size-7 md:size-9" />
         </Link>
-        {/* 모바일은 항목이 많으면 가로로 밀어서 본다. 아래를 쓰는 화면에선 오른쪽 끝에 부가 메뉴 버튼이 오므로 자리를 비운다. */}
-        <div className="-my-2 min-w-0 flex-1 overflow-x-auto py-2 [scrollbar-width:none] max-md:pr-12 max-md:[mask-image:linear-gradient(to_right,#000_calc(100%-56px),transparent)] md:my-0 md:overflow-y-auto md:py-0">
+        {/* 모바일은 항목이 많으면 가로로 밀어서 본다(swiper, nav-links.tsx). 오른쪽 끝은 부가 메뉴 버튼 자리라 흐리게 한다. */}
+        <div className="min-w-0 flex-1 overflow-hidden max-md:[mask-image:linear-gradient(to_right,#000_calc(100%-56px),transparent)] md:overflow-y-auto">
           <Suspense fallback={<NavSkeleton />}>
             <MainNav />
           </Suspense>
@@ -136,10 +137,16 @@ async function SignInOut() {
   return <LogoutButton>{viewer?.kind === "visitor" ? "Exit" : "Logout"}</LogoutButton>;
 }
 
-/** 관리자에게만, 새 버전이 나왔을 때 왼쪽 아래에 알림을 띄운다. */
+/** 관리자에게만, 새 버전이 나왔을 때 왼쪽 아래에 알림을, 업데이트를 적용한 뒤 처음 들어오면 완료 팝업을 띄운다. */
 async function VersionNoticeSlot() {
   const notice = await getVersionNotice();
-  return notice ? <VersionPopup notice={notice} /> : null;
+  if (!notice) return null;
+  return (
+    <>
+      {notice.latest && <VersionPopup notice={{ current: notice.current, latest: notice.latest }} />}
+      <UpdateDonePopup version={notice.current} />
+    </>
+  );
 }
 
 const SUB_MENU_BUTTON =

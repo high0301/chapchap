@@ -9,7 +9,13 @@ export type CharacterRef = {
 
 /** 캐릭터의 추가 이미지. standing = 로그 옆 전신, profile = 대화 옆 프로필 사진 */
 export type CharacterImageKind = "standing" | "profile";
-export type CharacterImage = { id: number; kind: CharacterImageKind; keyword: string };
+export type CharacterImage = {
+  id: number;
+  kind: CharacterImageKind;
+  keyword: string;
+  /** 배포용: 스탠딩이 모바일에서 좌우로 잘릴 때 보이게 둘 가로 위치 (이미지 너비의 %, 50 = 가운데) */
+  cropX: number;
+};
 export const CHARACTER_IMAGE_KEYWORD_MAX = 20;
 export const CHARACTER_IMAGES_MAX = 40;
 
@@ -75,6 +81,8 @@ export type Post = {
   standingImageId: number | null;
   /** 이 글에서 고른 프로필 이미지 id (없으면 null). 수정할 때 지금 고른 표정을 보여 주는 데 쓴다. */
   avatarImageId: number | null;
+  /** 배포용: 고른 스탠딩의 모바일 자르기 가로 위치 (CharacterImage.cropX). 스탠딩이 없으면 null */
+  standingCropX: number | null;
 };
 
 export type BookmarkNote = {
@@ -111,6 +119,11 @@ export const AVATAR_SIZES = [48, 96, 144, 192, 256] as const;
 
 // 전신 이미지는 너비 기준으로 이 크기들만 만든다 (srcset 용).
 export const PORTRAIT_WIDTHS = [480, 800, 1200] as const;
+
+// 배포용: 모바일 로그에서 스탠딩 한쪽이 차지하는 칸의 너비/높이 비율 (보통 휴대폰 기준, 등록 화면의 미리보기에 쓴다).
+// 이미지가 이보다 넓으면 높이를 지킨 채 좌우가 잘리고, 잘린 끝은 STANDING_EDGE_FADE 로 흐려진다.
+export const STANDING_MOBILE_ASPECT = 0.48;
+export const STANDING_EDGE_FADE = "linear-gradient(to right, transparent, #000 18%, #000 82%, transparent)";
 
 // ---------- 갤러리 ----------
 

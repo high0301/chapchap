@@ -70,7 +70,7 @@ async function Post({ params }: { params: Promise<{ id: string }> }) {
       <ActiveSpace id={post.spaceId} />
       <header className="pb-3">
         {(post.realm || post.category) && (
-          <p className="flex gap-2 text-xs text-muted">
+          <div className="flex gap-2 text-xs text-muted">
             {post.realm && (
               <Link href={`/world?s=${post.spaceId}&realm=${post.realm.id}`} className="hover:text-ink">
                 {post.realm.name}
@@ -82,7 +82,7 @@ async function Post({ params }: { params: Promise<{ id: string }> }) {
                 {post.category.name}
               </Link>
             )}
-          </p>
+          </div>
         )}
         <h2 className="mt-1 text-xl font-semibold">
           {post.secret && <LockMark className="mr-1.5 text-muted" />}

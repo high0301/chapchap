@@ -321,10 +321,10 @@ function Column({
 
             {mine &&
               (locked ? (
-                <p className="rule-b flex shrink-0 items-center gap-1.5 px-3 py-2.5 text-[12px] text-ink-soft [--rule-inset:0.75rem] md:px-5 md:[--rule-inset:1.25rem]">
+                <div className="rule-b flex shrink-0 items-center gap-1.5 px-3 py-2.5 text-[12px] text-ink-soft [--rule-inset:0.75rem] md:px-5 md:[--rule-inset:1.25rem]">
                   <LockIcon className="size-3 shrink-0" />
                   잠금 중 · 100% 가 되면 선물이 도착해요
-                </p>
+                </div>
               ) : (
                 <AddTodo
                   onAdd={(todo) => {
@@ -485,13 +485,13 @@ function GiftBox({ gifts, name, left }: { gifts: TodoReceivedGift[]; name: strin
             left ? "md:left-0" : "md:right-0"
           }`}
         >
-          <p className="rule-b shrink-0 px-4 py-3 [--rule-inset:1rem]">
+          <div className="rule-b shrink-0 px-4 py-3 [--rule-inset:1rem]">
             <span className="label-caps block text-[10px] text-muted">{name}</span>
             <span className="text-[13px]">
               받은 선물 <span className="tabular-nums">{gifts.length}</span> · 100% 달성{" "}
               <span className="tabular-nums">{gifts.length}</span>회
             </span>
-          </p>
+          </div>
           <ul className="thin-scroll min-h-0 overflow-y-auto px-4">
             {gifts.map((g) => (
               <li key={g.id} className="flex items-center gap-3 -mx-3 rounded-lg px-3 transition-colors hover:bg-wash py-2.5">
@@ -566,12 +566,12 @@ function Progress({ percent }: { percent: number }) {
 
   return (
     <div className="mt-3">
-      <p className="flex items-baseline gap-0.5">
+      <div className="flex items-baseline gap-0.5">
         <span ref={numRef} className="text-[40px] leading-none font-extralight tabular-nums md:text-[56px]">
           0
         </span>
         <span className="text-sm text-muted">%</span>
-      </p>
+      </div>
       <div className="relative mt-3 h-1 overflow-hidden bg-line-soft" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
         <span ref={barRef} className="todo-bar absolute inset-0 origin-left bg-ink"
           // 애니메이션이 transform 을 쓰므로 시작값도 transform 으로 둔다 (Tailwind scale-x-0 는 scale 속성이라 겹쳐 곱해진다)

@@ -79,6 +79,12 @@ export function Room({
   const [activeBookmark, setActiveBookmark] = useState<number | null>(null);
   // 내 글을 고칠 때 표정을 다시 고를 수 있도록, 내 캐릭터별 표정 이미지.
   const imagesOf = useMemo(() => new Map(myCharacters.map((c) => [c.id, c.images])), [myCharacters]);
+  // 배포용: 로그에서 고른 말풍선 위치. 오른쪽으로 고른 캐릭터의 글만 오른쪽에 붙인다.
+  const bubbleRight = useMemo(
+    () => new Set(log.characters.filter((c) => c.bubbleSide === "right").map((c) => c.id)),
+    [log.characters],
+  );
+  const isRight = useCallback((p: Post) => p.kind === "character" && bubbleRight.has(p.character?.id ?? 0), [bubbleRight]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -86,6 +92,9 @@ export function Room({
   // 발췌: 범위를 고르는 중인지, 고른 범위(글 id), 이미지 창을 띄웠는지.
   // 고르는 사이 이전 글을 더 불러와도 범위가 밀리지 않게 id 로 두고, 그릴 때 순서로 바꾼다.
   const [excerpting, setExcerpting] = useState(false);
+  // 배포용: 모바일은 글 칸이 화면을 다 덮어 뒤의 스탠딩이 가려진다. 켜면 스탠딩을 작게 글 앞에 띄운다.
+  const [standingFront, setStandingFront] = useState(false);
+  const hasStanding = posts.some((p) => p.standingImageId);
   const [range, setRange] = useState<ExcerptRange | null>(null);
   const [making, setMaking] = useState(false);
   const indexOf = (id: number | null) => (id === null ? null : posts.findIndex((p) => p.id === id));
@@ -464,6 +473,24 @@ export function Room({
         <GalleryStack logId={log.id} images={gallery} showGalleryLink={canViewGallery} />
         <span className="flex-1" />
         <ConnBadge conn={conn} />
+        {hasStanding && (
+          <button
+            onClick={() => setStandingFront((v) => !v)}
+            aria-pressed={standingFront}
+            aria-label={standingFront ? "스탠딩 숨기기" : "스탠딩 보기"}
+            title={standingFront ? "스탠딩 숨기기" : "스탠딩 보기"}
+            // 켜져 있으면 칠해서 눌린 상태로 보인다
+            className={`${HEADER_ICON} md:hidden ${standingFront ? "bg-ink text-paper! hover:bg-ink" : ""}`}
+          >
+            {/* 아이콘: Md Tanvirul Haque - Flaticon (README 의 무료 리소스 참고). 마스크로 써서 글자 색을 따른다. */}
+            <span
+              aria-hidden
+              // 그림이 칸을 꽉 채워서, 여백이 있는 다른 아이콘(size-4)과 눈으로 같은 크기가 되도록 조금 작게
+              className="size-3.5 bg-current"
+              style={{ mask: "url(/icons/standing.png) center / contain no-repeat", WebkitMask: "url(/icons/standing.png) center / contain no-repeat" }}
+            />
+          </button>
+        )}
         <button
           onClick={() => setPanelOpen((o) => !o)}
           aria-expanded={panelOpen}
@@ -497,7 +524,13 @@ export function Room({
       </header>
 
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <StandingStage posts={posts} meId={me.id} characters={log.characters} scrollRef={scrollRef} />
+        <StandingStage
+          posts={posts}
+          meId={me.id}
+          characters={log.characters}
+          scrollRef={scrollRef}
+          front={standingFront}
+        />
         <div ref={scrollRef} onScroll={onScroll} className="thin-scroll relative min-h-0 flex-1 overflow-y-auto">
           {/* 글 칸은 반투명 블러 막을 깔아, 뒤의 스탠딩이 비쳐도 글이 또렷하게 읽힌다. */}
           <div
@@ -543,6 +576,7 @@ export function Room({
                     onBookmark={onBookmark}
                     images={imagesOf.get(p.character?.id ?? 0)}
                     selected={!!bounds && i >= bounds[0] && i <= bounds[1]}
+                    right={isRight(p)}
                   />
                 </Fragment>
               );
@@ -593,7 +627,7 @@ export function Room({
           fileName={`log-${log.id}-${posts[bounds[0]].id}-${posts[bounds[1]].id}`}
           onClose={() => setMaking(false)}
         >
-          <ExcerptPosts posts={posts.slice(bounds[0], bounds[1] + 1)} />
+          <ExcerptPosts posts={posts.slice(bounds[0], bounds[1] + 1)} isRight={isRight} />
         </ExcerptImageDialog>
       )}
 

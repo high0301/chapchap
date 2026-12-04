@@ -32,11 +32,16 @@ function parseForm(form: FormData) {
     const v = form.get(`side_${id}`);
     return v === "left" || v === "right" ? v : null;
   });
+  // 배포용: 캐릭터마다 말풍선이 붙는 쪽 (bubble_<id> = left | right). 없으면 null.
+  const bubbleSides = characterIds.map((id) => {
+    const v = form.get(`bubble_${id}`);
+    return v === "left" || v === "right" ? v : null;
+  });
   const category = readCategoryName(form.get("category"));
   if (category !== null && category.length > LOG_CATEGORY_MAX) return { error: CATEGORY_TOO_LONG } as const;
   const prev = String(form.get("prevLogId") ?? "");
   const prevLogId = /^\d{1,9}$/.test(prev) ? Number(prev) : null;
-  return { date, title: title || null, characterIds, sides, category, prevLogId } as const;
+  return { date, title: title || null, characterIds, sides, bubbleSides, category, prevLogId } as const;
 }
 
 const CATEGORY_TOO_LONG = `카테고리 이름은 ${LOG_CATEGORY_MAX}자까지 쓸 수 있습니다.`;
@@ -100,9 +105,9 @@ export async function createLog(rawSpaceId: number, _prev: LogFormState, form: F
       returning id`;
     if (input.characterIds.length) {
       await tx`
-        insert into log_characters (log_id, character_id, side)
-        select ${log.id}, c.id, s.side
-        from unnest(${input.characterIds}::int[], ${input.sides}::text[]) as s(id, side)
+        insert into log_characters (log_id, character_id, side, bubble_side)
+        select ${log.id}, c.id, s.side, s.bubble_side
+        from unnest(${input.characterIds}::int[], ${input.sides}::text[], ${input.bubbleSides}::text[]) as s(id, side, bubble_side)
         join characters c on c.id = s.id and c.deleted_at is null`;
     }
     return { id: log.id };
@@ -135,11 +140,11 @@ export async function updateLog(logId: number, _prev: LogFormState, form: FormDa
     await tx`delete from log_characters where log_id = ${logId} and character_id <> all(${input.characterIds}::int[])`;
     if (input.characterIds.length) {
       await tx`
-        insert into log_characters (log_id, character_id, side)
-        select ${logId}, c.id, s.side
-        from unnest(${input.characterIds}::int[], ${input.sides}::text[]) as s(id, side)
+        insert into log_characters (log_id, character_id, side, bubble_side)
+        select ${logId}, c.id, s.side, s.bubble_side
+        from unnest(${input.characterIds}::int[], ${input.sides}::text[], ${input.bubbleSides}::text[]) as s(id, side, bubble_side)
         join characters c on c.id = s.id and c.deleted_at is null
-        on conflict (log_id, character_id) do update set side = excluded.side`;
+        on conflict (log_id, character_id) do update set side = excluded.side, bubble_side = excluded.bubble_side`;
     }
     return null;
   });

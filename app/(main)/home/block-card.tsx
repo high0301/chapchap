@@ -184,13 +184,13 @@ function MainCard({ main, box, align, valign }: { main: MainContent; box: string
 function DayPill({ since, className }: { since: string; className?: string }) {
   return (
     // 카드가 좁아도 숫자가 쪼개지지 않게: D+숫자는 한 덩어리, 시작일은 자리가 없으면 아랫줄로
-    <p className={cn("mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-muted", className)}>
+    <div className={cn("mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-muted", className)}>
       <span className="inline-flex items-baseline gap-1 rounded-full bg-wash px-3.5 py-1.5 whitespace-nowrap">
         <span className="text-[12px]">D+</span>
         <CountUp value={dayCountSince(since)} className="text-[20px] leading-none font-light text-ink tabular-nums" />
       </span>
       <span className="text-[11px] whitespace-nowrap tabular-nums">{formatLogDate(since)} 부터</span>
-    </p>
+    </div>
   );
 }
 

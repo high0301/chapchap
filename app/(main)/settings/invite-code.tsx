@@ -6,7 +6,7 @@ import { ConfirmDialog } from "@/app/components/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { renewInviteCode, setInviteCode } from "./invite-actions";
 
-/** 함께 쓸 사람에게 알려 줄 초대 코드. 가입과 비밀번호 재설정에 쓴다. */
+/** 함께 쓸 사람에게 알려 줄 초대 코드. 가입에만 쓴다. */
 export function InviteCode({ code, fromEnv }: { code: string; fromEnv: boolean }) {
   const [copied, setCopied] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -38,8 +38,8 @@ export function InviteCode({ code, fromEnv }: { code: string; fromEnv: boolean }
     <section className="mb-14 max-w-4xl border-t border-line pt-10">
       <h2 className="label-caps text-[13px] text-muted">Invite Code</h2>
       <p className="mt-2 text-xs leading-relaxed text-muted">
-        함께 쓸 사람에게 이 코드와 사이트 주소를 알려 주면 Sign up 에서 가입할 수 있습니다. 비밀번호를 잊었을 때 재설정에도
-        이 코드를 씁니다. 코드가 새어 나갔다면 새로 만드세요. 예전 코드는 바로 쓸 수 없게 됩니다.
+        함께 쓸 사람에게 이 코드와 사이트 주소를 알려 주면 Sign up 에서 가입할 수 있습니다. 코드가 새어 나갔다면 새로 만드세요.
+        예전 코드는 바로 쓸 수 없게 됩니다.
       </p>
       {draft === null ? (
         <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -108,7 +108,7 @@ export function InviteCode({ code, fromEnv }: { code: string; fromEnv: boolean }
       <ConfirmDialog
         open={confirming}
         title="초대 코드를 새로 만들까요?"
-        message="지금 코드로는 더 이상 가입하거나 비밀번호를 재설정할 수 없습니다."
+        message="지금 코드로는 더 이상 가입할 수 없습니다."
         confirmLabel="새로 만들기"
         pending={pending}
         onCancel={() => setConfirming(false)}

@@ -24,9 +24,11 @@ type Props = {
   images?: CharacterImage[];
   /** 발췌 범위에 든 글이면 바탕을 칠한다 */
   selected?: boolean;
+  /** 배포용: 아바타·말풍선을 오른쪽에 붙인다 */
+  right?: boolean;
 };
 
-export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, onBookmark, images, selected }: Props) {
+export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, onBookmark, images, selected, right }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(post.body);
   const [look, setLook] = useState<Look>({});
@@ -150,7 +152,12 @@ export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, o
 
   if (post.kind === "narration") {
     return (
-      <article data-post-id={post.id} className={`group rounded-2xl px-4 py-7 ${selected ? "bg-ink/[0.06]" : ""}`}>
+      // 배포용: 모바일은 양옆을 대사의 수정·삭제 자리만큼 더 비워, 앞에 띄운 스탠딩이 설 자리를 남긴다.
+      // 모바일 글 목록은 왼쪽 여백(pl-10)이 오른쪽(pr-5)보다 넓어서, 그 차이의 절반만큼 왼쪽으로 옮겨 화면 가운데에 맞춘다.
+      <article
+        data-post-id={post.id}
+        className={`group relative -left-2.5 rounded-2xl px-16 py-7 md:left-0 md:px-4 ${selected ? "bg-ink/[0.06]" : ""}`}
+      >
         {editing ? (
           body
         ) : (
@@ -172,22 +179,27 @@ export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, o
   const character = post.character!;
   return (
     // 배포용: 아바타 옆에 이름·시각, 그 아래 말풍선. 말풍선은 아바타 쪽 위 모서리만 덜 둥글게.
+    // right 면 좌우를 뒤집어 아바타·말풍선이 오른쪽에 붙는다.
+    // 모바일은 아바타를 이름 위에 두고, 아바타·이름·말풍선을 모두 나레이션 글과 같은 폭(화면 양끝에서 94px 안쪽)에 넣어
+    // 앞에 띄운 스탠딩이 서는 양 모서리를 비운다. 글 목록의 좌우 여백(pl-10 · pr-5)이 달라서 양쪽 여백이 다르다.
     <article
       data-post-id={post.id}
-      className={`group flex gap-3 rounded-2xl px-1 py-3 md:gap-4 ${selected ? "bg-ink/[0.06]" : ""}`}
+      className={`group flex flex-col gap-1.5 rounded-2xl py-3 pr-[74px] pl-[54px] md:gap-4 md:px-1 ${
+        right ? "items-end md:flex-row-reverse md:items-stretch" : "items-start md:flex-row md:items-stretch"
+      } ${selected ? "bg-ink/[0.06]" : ""}`}
     >
       <Avatar character={character} size={44} className="mt-0.5 rounded-full" />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2.5 pl-1">
+      <div className={`w-full min-w-0 flex-1 ${right ? "flex flex-col items-end" : ""}`}>
+        <div className={`flex w-full items-baseline gap-2.5 ${right ? "flex-row-reverse pr-1" : "pl-1"}`}>
           <span className="text-[13.5px] font-semibold">{character.name}</span>
           {meta}
-          <span className="ml-auto">{actions}</span>
+          <span className={right ? "mr-auto" : "ml-auto"}>{actions}</span>
         </div>
         {editing ? (
           body
         ) : (
           (post.body || post.dice) && (
-            <div className="mt-1.5 w-fit max-w-full rounded-2xl rounded-tl-md bg-wash/90 px-4 py-2.5 transition-colors group-hover:bg-wash">
+            <div className={`mt-1.5 w-fit max-w-full rounded-2xl ${right ? "rounded-tr-md" : "rounded-tl-md"} bg-wash/90 px-4 py-2.5 transition-colors group-hover:bg-wash`}>
               {post.body && (
                 <p className="text-[15.5px] leading-[1.8] whitespace-pre-wrap text-ink">
                   <EmojiText text={post.body} />

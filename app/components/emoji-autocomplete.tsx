@@ -285,7 +285,7 @@ export function EmojiAutocomplete() {
           ))}
         </ul>
       )}
-      <p className="rule-t flex h-7 items-center gap-2 px-2.5 text-[11px] [--rule-inset:0.625rem]">
+      <div className="rule-t flex h-7 items-center gap-2 px-2.5 text-[11px] [--rule-inset:0.625rem]">
         {current ? (
           <>
             <span className="truncate">:{current.name}:</span>
@@ -295,7 +295,7 @@ export function EmojiAutocomplete() {
           <span className="text-muted">이름을 이어서 입력하거나 위에서 검색</span>
         )}
         <span className={cx("shrink-0 text-[10px] text-muted tabular-nums", !current?.category && "ml-auto")}>{items.length}</span>
-      </p>
+      </div>
     </div>
   );
 }

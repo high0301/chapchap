@@ -24,6 +24,8 @@ type Props = {
     characterIds: number[];
     /** 캐릭터별 스탠딩 위치. 없는 캐릭터는 내 것 오른쪽, 상대 것 왼쪽으로 시작한다. */
     sides?: Record<number, StandingSide | null>;
+    /** 배포용: 캐릭터별 말풍선 위치. 없는 캐릭터는 왼쪽으로 시작한다. */
+    bubbleSides?: Record<number, StandingSide | null>;
     category?: string | null;
     prevLogId?: number | null;
     secret?: boolean;
@@ -42,6 +44,10 @@ export function LogForm({ action, characters, logs, categories, myUserId, initia
     Object.fromEntries(
       characters.map((c) => [c.id, initial.sides?.[c.id] ?? (c.ownerId === myUserId ? "right" : "left")]),
     ),
+  );
+
+  const [bubbleSides, setBubbleSides] = useState<Record<number, StandingSide>>(() =>
+    Object.fromEntries(characters.map((c) => [c.id, initial.bubbleSides?.[c.id] ?? "left"])),
   );
 
   const toggle = (id: number, on: boolean) =>
@@ -81,7 +87,7 @@ export function LogForm({ action, characters, logs, categories, myUserId, initia
         <legend className="mb-1">
           <FieldLabel>Characters</FieldLabel>
         </legend>
-        <p className="mb-4 text-xs text-muted">이 로그에서 대사를 쓸 캐릭터를 고르세요. 각자 자기 캐릭터로만 쓸 수 있습니다. 고른 캐릭터 옆 L / R 은 스탠딩이 뜨는 위치입니다.</p>
+        <p className="mb-4 text-xs text-muted">이 로그에서 대사를 쓸 캐릭터를 고르세요. 각자 자기 캐릭터로만 쓸 수 있습니다. 고른 캐릭터 옆 L / R 은 스탠딩이 뜨는 위치이고, 아래에서 말풍선 위치를 따로 고를 수 있습니다.</p>
         {characters.length === 0 ? (
           <p className="rounded-lg bg-wash/70 px-4 py-6 text-center text-sm text-muted">
             등록된 캐릭터가 없습니다.{" "}
@@ -115,12 +121,35 @@ export function LogForm({ action, characters, logs, categories, myUserId, initia
                           <SidePicker name={c.name} value={sides[c.id]} onChange={(side) => chooseSide(c, side)} />
                         )}
                         {on && <input type="hidden" name={`side_${c.id}`} value={sides[c.id]} />}
+                        {on && <input type="hidden" name={`bubble_${c.id}`} value={bubbleSides[c.id]} />}
                       </div>
                     );
                   })}
                 </div>
               </div>
             ))}
+          </div>
+        )}
+        {selected.size > 0 && (
+          <div className="mt-6">
+            <p className="mb-2 text-xs text-ink-soft">말풍선 위치</p>
+            <div className="flex flex-wrap gap-2">
+              {characters
+                .filter((c) => selected.has(c.id))
+                .map((c) => (
+                  <div key={c.id} className="flex items-center gap-2 rounded-full bg-wash pl-1.5 text-sm">
+                    <Avatar character={c} size={24} />
+                    {c.name}
+                    <SidePicker
+                      name={c.name}
+                      label="말풍선 위치"
+                      value={bubbleSides[c.id]}
+                      // 말풍선은 다른 캐릭터와 같은 쪽에 둘 수도 있어서, 고른 캐릭터만 바꾼다.
+                      onChange={(side) => setBubbleSides((prev) => ({ ...prev, [c.id]: side }))}
+                    />
+                  </div>
+                ))}
+            </div>
           </div>
         )}
       </fieldset>
@@ -165,18 +194,20 @@ export function LogForm({ action, characters, logs, categories, myUserId, initia
   );
 }
 
-/** 스탠딩 위치 L / R. 캐릭터 칩 오른쪽에 붙는다. */
+/** 스탠딩(또는 말풍선) 위치 L / R. 캐릭터 칩 오른쪽에 붙는다. */
 function SidePicker({
   name,
+  label = "스탠딩 위치",
   value,
   onChange,
 }: {
   name: string;
+  label?: string;
   value: StandingSide;
   onChange: (side: StandingSide) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={`${name} 스탠딩 위치`} className="flex pr-1">
+    <div role="radiogroup" aria-label={`${name} ${label}`} className="flex pr-1">
       {(["left", "right"] as const).map((side) => (
         <button
           key={side}
