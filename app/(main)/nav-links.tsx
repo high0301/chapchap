@@ -84,7 +84,7 @@ export function NavLinksView({
             href={l.href}
             aria-current={active ? "page" : undefined}
             className={`rounded-lg whitespace-nowrap transition-colors ${
-              minor ? "px-3 py-2 text-sm" : "px-3 py-1.5 text-[13px] font-medium md:px-3.5 md:py-2.5 md:text-sm"
+              minor ? "px-3 py-2 text-sm" : "block px-3 py-1.5 text-[13px] font-medium md:px-3.5 md:py-2.5 md:text-sm"
             } ${active ? "bg-primary text-primary-foreground" : "text-muted hover:bg-secondary hover:text-ink"}`}
           >
             {l.label}
