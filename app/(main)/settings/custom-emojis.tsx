@@ -5,6 +5,7 @@ import { useDropzone } from "react-dropzone";
 import { Button } from "@/app/components/button";
 import { ConfirmDialog } from "@/app/components/confirm-dialog";
 import { InlineEmoji } from "@/app/components/emoji-text";
+import { CustomEmojiImg } from "@/app/components/custom-emoji-img";
 import { FieldHint, FieldLabel } from "@/app/components/field";
 import { CustomReactionPreview } from "@/app/components/reaction-bar";
 import { cx } from "@/lib/cx";
@@ -384,8 +385,14 @@ function EmojiRow({ emoji, mine, categories }: { emoji: CustomEmoji; mine: boole
 
   return (
     <li className="flex flex-wrap items-center gap-4 -mx-3 rounded-lg px-3 transition-colors hover:bg-wash py-3">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={customEmojiUrl(emoji.id)} alt={`:${emoji.name}:`} className="size-8 shrink-0 object-contain" loading="lazy" />
+      <CustomEmojiImg
+        src={customEmojiUrl(emoji.id)}
+        alt={`:${emoji.name}:`}
+        loading="lazy"
+        className="shrink-0 object-contain"
+        normal="size-8"
+        wide="h-auto w-auto max-h-10 max-w-32"
+      />
 
       {editing ? (
         <form

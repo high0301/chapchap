@@ -68,8 +68,20 @@ export function ExcerptImageDialog({
       if (!el) return;
       try {
         await document.fonts.ready;
+        // 아바타는 loading="lazy" 라, 화면 밖에 그린 이 내용에서는 Safari(iOS)가 끝내 받지 않아 기다림이 끝나지 않았다.
+        // 바로 받게 바꾸고, 받기를 마치거나 실패할 때까지(최대 10초) 기다린다.
         await Promise.all(
-          [...el.querySelectorAll("img")].map((img) => (img.complete ? null : img.decode().catch(() => null))),
+          [...el.querySelectorAll("img")].map((img) => {
+            img.loading = "eager";
+            if (img.complete) return null;
+            return Promise.race([
+              new Promise((resolve) => {
+                img.addEventListener("load", resolve, { once: true });
+                img.addEventListener("error", resolve, { once: true });
+              }),
+              new Promise((resolve) => setTimeout(resolve, 10_000)),
+            ]);
+          }),
         );
         const { width, height } = el.getBoundingClientRect();
         const scale = Math.min(2, MAX_SIDE / height, Math.sqrt(MAX_AREA / (width * height)));

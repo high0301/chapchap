@@ -44,7 +44,7 @@ async function Actions({ searchParams }: { searchParams: SP }) {
   const ids = (await listLogs(space.id)).map((l) => l.id);
   return (
     <>
-      <ExportButton logIds={ids} className={buttonClass({ variant: "subtle", size: "md" })}>
+      <ExportButton ids={ids} className={buttonClass({ variant: "subtle", size: "md" })}>
         EXPORT
       </ExportButton>
       <ButtonLink href={`/log/new?s=${space.id}`} size="md">

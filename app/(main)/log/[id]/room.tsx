@@ -15,11 +15,12 @@ import { StatusDot } from "@/app/components/status-dot";
 import type { LogDetail } from "@/lib/data";
 import { dayKey, formatLogDate } from "@/lib/time";
 import { playPageFlip } from "@/lib/sfx";
-import type { ComposerCharacter, GalleryLogRef, GalleryThumb, Post } from "@/lib/types";
+import type { ComposerCharacter, GalleryLogRef, GalleryThumb, LogLinkedItem, Post } from "@/lib/types";
 import { BookmarkGlyph, BookmarkPanel } from "./bookmark-panel";
 import { Composer } from "./composer";
 import { ExcerptPosts } from "./excerpt-posts";
 import { GalleryStack } from "./gallery-stack";
+import { LinkedItems } from "./linked-items";
 import { PostItem } from "./post-item";
 import { StandingStage } from "./standing-stage";
 import { ActiveSpace } from "@/app/(main)/nav-links";
@@ -37,6 +38,8 @@ type Props = {
   initialBookmarks: Post[];
   /** 이 로그에 이어진 갤러리 이미지 */
   gallery: GalleryThumb[];
+  /** 이 로그를 고른 문서·아카이브 글 */
+  linked: LogLinkedItem[];
   /** 갤러리 메뉴로 넘어갈 수 있는지 (갤러리를 열어 두지 않은 방문자는 false) */
   canViewGallery: boolean;
 };
@@ -65,6 +68,7 @@ export function Room({
   initialHasMore,
   initialBookmarks,
   gallery,
+  linked,
   canViewGallery,
 }: Props) {
   // 방문자: 읽기와 메모 이모지 반응만 된다. 글쓰기 칸·수정·책갈피 꽂기 등은 숨긴다.
@@ -491,6 +495,7 @@ export function Room({
             />
           </button>
         )}
+        <LinkedItems items={linked} />
         <button
           onClick={() => setPanelOpen((o) => !o)}
           aria-expanded={panelOpen}
@@ -512,7 +517,7 @@ export function Room({
         </button>
         {!readOnly && (
           <>
-            <ExportButton logIds={[log.id]} className={HEADER_ICON}>
+            <ExportButton ids={[log.id]} className={HEADER_ICON}>
               <Download aria-hidden className="size-4" />
               <span className="sr-only">PDF로 내보내기</span>
             </ExportButton>
@@ -547,6 +552,9 @@ export function Room({
                   }
                 : undefined
             }
+            // iOS Safari 는 click 핸들러(onclick)가 걸린 요소 안을 눌러야 click 을 보낸다.
+            // React 는 onClick 에만 onclick 을 걸고 onClickCapture 에는 걸지 않으므로, 빈 onClick 을 함께 둔다.
+            onClick={excerpting ? () => {} : undefined}
             className={`mx-auto min-h-full ${excerpting ? "cursor-crosshair select-none " : ""} max-w-[52rem] bg-paper/30 pr-5 pl-10 backdrop-blur-md md:px-10 ${
               // 글쓰기 칸이 없으면(방문자) 글 목록이 화면 맨 아래에 닿으므로 홈 표시줄 높이만큼 더 띄운다.
               readOnly ? "pb-[calc(2.5rem+env(safe-area-inset-bottom))]" : "pb-10"

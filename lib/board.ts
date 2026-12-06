@@ -34,7 +34,7 @@ export async function listBoardPosts(spaceId: number, filter: { categoryId?: num
 
 export async function getBoardPost(id: number): Promise<BoardPost | null> {
   const [row] = await sql<BoardPost[]>`
-    select ${summaryColumns()}, p.raw, p.speakers, to_char(p.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as "updatedAt"
+    select ${summaryColumns()}, p.raw, p.speakers, p.links, to_char(p.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as "updatedAt"
     from ${fromPosts()} where p.id = ${id}`;
   return row ?? null;
 }
@@ -81,4 +81,15 @@ export async function listBoardMemos(postId: number): Promise<BoardMemo[]> {
     else byMemo.set(memoId, [c]);
   }
   return memos.map((m) => ({ ...m, comments: byMemo.get(m.id) ?? [] }));
+}
+
+/** PDF 내보내기용: 글과 대화 원문. ids 가 null 이면 전체 (최근에 올린 순) */
+export async function listBoardPostsWithRaw(ids: number[] | null): Promise<BoardPost[]> {
+  if (ids?.length === 0) return [];
+  return sql<BoardPost[]>`
+    select ${summaryColumns()}, p.raw, p.speakers, p.links, to_char(p.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as "updatedAt"
+    from ${fromPosts()}
+    ${ids ? sql`where p.id in ${sql(ids)}` : sql``}
+    order by p.created_at desc, p.id desc
+    limit 500`;
 }

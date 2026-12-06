@@ -151,6 +151,9 @@ export function normalizeTag(raw: string) {
 
 export type GalleryLogRef = { id: number; title: string | null; logDate: string; secret?: boolean };
 
+/** 로그에 이어진 문서·아카이브 글 (로그 화면의 "이어진 글" 목록) */
+export type LogLinkedItem = { kind: "document" | "board"; id: number; title: string; secret: boolean; createdAt: string };
+
 export type GalleryTag = { id: number; name: string };
 
 /** 로그 카테고리. 로그마다 하나만 고른다. */
@@ -404,6 +407,10 @@ export const BOARD_TITLE_MAX = 100;
 export const BOARD_RAW_MAX = 500_000;
 export const BOARD_SPEAKER_LABEL_MAX = 40;
 export const BOARD_COMMENT_MAX = 1000;
+/** 게시물 하나에 거는 링크 수와 이름·주소 길이 */
+export const BOARD_LINKS_MAX = 5;
+export const BOARD_LINK_LABEL_MAX = 40;
+export const BOARD_LINK_URL_MAX = 2000;
 
 export const BOARD_CATEGORY_MAX = 20;
 export const BOARD_TAG_MAX = 20;
@@ -432,7 +439,10 @@ export type BoardPostSummary = {
   locked?: boolean;
 };
 
-export type BoardPost = BoardPostSummary & { raw: string; speakers: ChatSpeaker[]; updatedAt: string };
+/** 게시물에 거는 링크. label 이 비면 주소를 그대로 보인다. */
+export type BoardLink = { label: string; url: string };
+
+export type BoardPost = BoardPostSummary & { raw: string; speakers: ChatSpeaker[]; links: BoardLink[]; updatedAt: string };
 
 /** 아카이브 반응을 다는 대상 */
 export type BoardReactionTarget = { kind: "comment" | "memo" | "memoComment"; id: number };

@@ -181,6 +181,8 @@ export function AnnotatedChat({
       <div
         className={cx((placing && !hidden) || excerpting ? "cursor-crosshair" : undefined, excerpting && "select-none")}
         onClick={(e) => {
+          // 메모를 붙이거나 발췌 범위를 고르는 중에는 대화 속 링크를 열지 않는다
+          if (excerpting || (placing && !hidden)) e.preventDefault();
           if (excerpting) {
             const row = (e.target as HTMLElement).closest<HTMLElement>("[data-chat-item]");
             if (row) setRange((r) => nextRange(r, Number(row.dataset.chatItem)));

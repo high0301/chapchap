@@ -19,6 +19,8 @@
   /* 포인트 색 (Settings 에서 안 정하면 글자색). 그 위 글자는 --color-on-point */
   --color-point: var(--color-ink);
   --color-on-point: var(--color-paper);
+  /* 링크 색 (포인트 색을 정했으면 그 색, 아니면 파랑) */
+  --color-link: #2563eb;
   /* shadcn/ui 의 채운 버튼(bg-primary)도 포인트 색으로 */
   --color-primary: var(--color-point);
   --color-primary-foreground: var(--color-on-point);
@@ -78,6 +80,19 @@
   }
   .chip:hover {
     background: color-mix(in oklab, var(--color-ink) 12%, var(--color-paper));
+  }
+  /*
+    링크 알약 (아카이브 게시물 링크·대화 속 링크). 글자는 링크 색에 둘레 글자색을 섞어,
+    밝은 말풍선에서는 짙게, 어두운 말풍선에서는 밝게 나와 어디서나 읽힌다.
+  */
+  .link-tint {
+    border-radius: 999px;
+    color: color-mix(in oklab, var(--color-link) 72%, currentColor);
+    background: color-mix(in oklab, var(--color-link) 13%, transparent);
+    transition: background-color 0.15s;
+  }
+  .link-tint:hover {
+    background: color-mix(in oklab, var(--color-link) 22%, transparent);
   }
 
   /*

@@ -172,6 +172,8 @@ export function themeVars(t: ThemeSettings): Record<string, string> {
     "--color-danger": dark ? "#f87171" : "#b03a2e",
     "--color-point": pointColor(t),
     "--color-on-point": pointText(t),
+    // 링크 색: 포인트 색을 정했으면 그 색, 아니면 파랑 (app/theme.css .link-tint)
+    "--color-link": t.point ?? (dark ? "#60a5fa" : "#2563eb"),
     // 형광펜(선택된 글자 토글). 바탕색 쪽으로 섞어 어떤 테마에서도 글자가 읽히게 한다.
     // 포인트 색을 정했으면 그 색으로, 아니면 노랑으로 긋는다.
     "--color-highlight": t.point

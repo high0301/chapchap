@@ -7,9 +7,10 @@ import { CHAT_FORMATS } from "@/lib/chat-parse";
 import { cx } from "@/lib/cx";
 import { dayKey } from "@/lib/time";
 import { BOARD_CATEGORY_MAX, BOARD_TAG_MAX } from "@/lib/types";
-import { ButtonLink } from "@/app/components/button";
+import { ButtonLink, buttonClass } from "@/app/components/button";
 import { CategoryBar, EditButton } from "@/app/components/category-bar";
 import { EmptyState } from "@/app/components/empty-state";
+import { ExportButton } from "@/app/components/export/export-button";
 import { PageShell, SpaceTitle } from "@/app/components/page-shell";
 import { resolveSpace, resolveViewerSpace } from "@/lib/spaces";
 import { MemberOnly } from "@/app/components/member-only";
@@ -26,7 +27,7 @@ export default function BoardPage({ searchParams }: PageProps<"/board">) {
         // 방문자(읽기 전용)에게는 글쓰기 버튼을 보이지 않는다
         <Suspense fallback={null}>
           <MemberOnly>
-            <NewButton searchParams={searchParams} />
+            <Actions searchParams={searchParams} />
           </MemberOnly>
         </Suspense>
       }
@@ -40,14 +41,21 @@ export default function BoardPage({ searchParams }: PageProps<"/board">) {
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
 
-/** 새 글은 지금 보고 있는 게시판에 */
-async function NewButton({ searchParams }: { searchParams: SP }) {
+/** 내보내기·새 글: 이 게시판의 글만 내보내고, 새 글도 이 게시판에 올린다 */
+async function Actions({ searchParams }: { searchParams: SP }) {
   const space = await resolveSpace("board", (await searchParams).s);
   if (!space) return null;
+  // 내보내기는 이 게시판의 글만 고르게 한다 (LOG 와 같다)
+  const ids = (await listBoardPosts(space.id)).map((p) => p.id);
   return (
-    <ButtonLink href={`/board/new?s=${space.id}`} variant="solid" size="md">
-      새 글
-    </ButtonLink>
+    <>
+      <ExportButton kind="board" ids={ids} className={buttonClass({ variant: "subtle", size: "md" })}>
+        내보내기
+      </ExportButton>
+      <ButtonLink href={`/board/new?s=${space.id}`} variant="solid" size="md">
+        새 글
+      </ButtonLink>
+    </>
   );
 }
 

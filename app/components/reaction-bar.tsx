@@ -4,6 +4,7 @@ import { useEffect, useOptimistic, useRef, useState, useTransition } from "react
 import Link from "next/link";
 import { cx } from "@/lib/cx";
 import { reloadCustomEmojis, useCustomEmojis } from "./custom-emoji-store";
+import { CustomEmojiImg } from "./custom-emoji-img";
 import { REACTIONS, customEmojiIdOf, customEmojiUrl, type CustomEmoji, type Reaction, type ReactionKey } from "@/lib/types";
 
 /**
@@ -154,26 +155,28 @@ const reactionPillClass = (mine: boolean) =>
  */
 const customReactionClass = (mine: boolean) =>
   cx(
-    "group flex h-6 items-center gap-0.5 px-0.5 text-[11px] tabular-nums transition-colors",
+    "group flex min-h-6 items-center gap-0.5 px-0.5 text-[11px] tabular-nums transition-colors",
     mine ? "text-ink" : "text-muted hover:text-ink",
   );
 const customCountClass = (mine: boolean) => cx(mine && "font-semibold underline decoration-1 underline-offset-2");
-/** 가로로 긴 것도 찌그러뜨리지 않는다. */
-const REACTION_IMAGE_CLASS = "h-6 w-auto max-w-12 object-contain transition-transform group-hover:scale-110";
+/** 보통은 반응 줄 높이(24px). 가로로 긴 것은 원본 크기로, 높이 36px·너비 128px 까지. */
+const REACTION_IMAGE = {
+  className: "object-contain transition-transform group-hover:scale-110",
+  normal: "h-6 w-auto",
+  wide: "h-auto w-auto max-h-9 max-w-32",
+};
 
 function CustomEmojiImage({ reactionKey, name }: { reactionKey: ReactionKey; name: string }) {
   const id = customEmojiIdOf(reactionKey);
   if (!id) return null;
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={customEmojiUrl(id)} alt={name} className={REACTION_IMAGE_CLASS} />;
+  return <CustomEmojiImg src={customEmojiUrl(id)} alt={name} {...REACTION_IMAGE} />;
 }
 
 /** 반응으로 달렸을 때의 모습 미리보기 (누르는 기능 없음) */
 export function CustomReactionPreview({ src, name, count }: { src: string; name: string; count: number }) {
   return (
     <span className={cx(customReactionClass(false), "pointer-events-none")} title={`:${name}:`}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt="" className={REACTION_IMAGE_CLASS} />
+      <CustomEmojiImg src={src} alt="" {...REACTION_IMAGE} />
       {count}
     </span>
   );
@@ -250,10 +253,16 @@ function CustomEmojiPicker({ onPick, onClose }: { onPick: (e: CustomEmoji) => vo
                     onClick={() => onPick(e)}
                     aria-label={`:${e.name}:`}
                     title={`:${e.name}:`}
-                    className="flex size-8 items-center justify-center rounded transition-transform hover:scale-125 hover:bg-wash focus-visible:scale-125"
+                    className="flex h-8 min-w-8 items-center justify-center rounded px-0.5 transition-transform hover:scale-125 hover:bg-wash focus-visible:scale-125"
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={customEmojiUrl(e.id)} alt="" loading="lazy" className="size-6 object-contain" />
+                    <CustomEmojiImg
+                      src={customEmojiUrl(e.id)}
+                      alt=""
+                      loading="lazy"
+                      className="object-contain"
+                      normal="size-6"
+                      wide="h-auto w-auto max-h-7 max-w-24"
+                    />
                   </button>
                 ))}
               </div>

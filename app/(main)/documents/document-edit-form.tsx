@@ -5,13 +5,26 @@ import { AutoTextarea } from "@/app/components/auto-textarea";
 import { Button, ButtonLink } from "@/app/components/button";
 import { FieldHint, FieldLabel, FormError } from "@/app/components/field";
 import { SecretFields } from "@/app/components/secret";
-import { DOCUMENT_TITLE_MAX, type DocumentItem } from "@/lib/types";
+import { DOCUMENT_TITLE_MAX, type DocumentItem, type GalleryLogRef } from "@/lib/types";
+import { LogPicker } from "../gallery/log-picker";
 import { updateDocument, type DocumentFormState } from "./actions";
 
-/** 문서 수정: 제목·비밀글, txt 문서면 내용(body 가 있을 때)도 */
-export function DocumentEditForm({ doc, body: initialBody }: { doc: DocumentItem; body: string | null }) {
+/** 문서 수정: 제목·비밀글·이은 로그, txt 문서면 내용(body 가 있을 때)도 */
+export function DocumentEditForm({
+  doc,
+  body: initialBody,
+  logOptions,
+  initialLogs,
+}: {
+  doc: DocumentItem;
+  body: string | null;
+  /** 이을 수 있는 로그 (LogPicker) */
+  logOptions: GalleryLogRef[];
+  initialLogs: number[];
+}) {
   const [state, action, pending] = useActionState<DocumentFormState, FormData>(updateDocument.bind(null, doc.id), {});
   const [body, setBody] = useState(initialBody ?? "");
+  const [logIds, setLogIds] = useState(initialLogs);
   return (
     <form action={action} className="max-w-3xl box-soft p-5">
       <label className="block">
@@ -33,6 +46,16 @@ export function DocumentEditForm({ doc, body: initialBody }: { doc: DocumentItem
           <FieldHint>메모는 줄 번호에 붙어 있어서, 줄을 넣거나 빼면 다른 줄 옆으로 옮겨 보일 수 있습니다.</FieldHint>
         </label>
       )}
+      <div className="mt-6">
+        <FieldLabel>
+          로그 <span className="tabular-nums">{logIds.length}</span>
+        </FieldLabel>
+        <p className="mt-1 text-xs text-muted">이 문서와 이어지는 로그를 고르면 로그 화면에서도 이 문서로 바로 갈 수 있습니다.</p>
+        {logIds.map((id) => (
+          <input key={id} type="hidden" name="logs" value={id} />
+        ))}
+        <LogPicker logs={logOptions} selected={logIds} onChange={setLogIds} />
+      </div>
       <SecretFields className="mt-6" initialSecret={doc.secret} hasPassword={doc.hasPassword} />
       <div className="mt-6 flex items-center justify-end gap-3">
         <FormError>{state.error}</FormError>

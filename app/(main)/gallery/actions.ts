@@ -5,6 +5,7 @@ import type { TransactionSql } from "postgres";
 import { actingId, requireUser, requireViewer } from "@/lib/auth";
 import { canViewItem, checkSpace } from "@/lib/spaces";
 import { sql } from "@/lib/db";
+import { readLogIds } from "@/lib/log-links";
 import { GALLERY_MAX_BYTES, normalizeGallery } from "@/lib/gallery-image";
 import { sniffImage } from "@/lib/image";
 import { toggleReaction } from "@/lib/reactions";
@@ -17,10 +18,6 @@ function readCaption(raw: unknown) {
   const caption = String(raw ?? "").replace(/\s+/g, " ").trim();
   if (caption.length > GALLERY_CAPTION_MAX) return { error: `설명은 ${GALLERY_CAPTION_MAX}자까지 쓸 수 있습니다.` };
   return { caption: caption || null };
-}
-
-function readLogIds(values: unknown[]) {
-  return [...new Set(values.map(String).filter((v) => /^\d{1,9}$/.test(v)).map(Number))].slice(0, 50);
 }
 
 function readTags(values: unknown[]) {

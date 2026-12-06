@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getDocument, getDocumentText } from "@/lib/data";
+import { listLinkedLogs, logPickerOptions } from "@/lib/log-links";
 import { parseIdParam } from "@/lib/params";
 import { secretPostsEnabled } from "@/lib/secret";
 import { EmptyState } from "@/app/components/empty-state";
@@ -27,12 +28,16 @@ async function Form({ params }: { params: Promise<{ id: string }> }) {
   if (!doc) notFound();
   if (doc.uploaderId !== user.id) return <EmptyState>올린 사람만 고칠 수 있습니다.</EmptyState>;
   // txt 문서(글쓰기로 올린 글 포함)는 내용도 고친다
-  const body = doc.kind === "txt" ? ((await getDocumentText(doc.id)) ?? "") : null;
+  const [body, logOptions, linked] = await Promise.all([
+    doc.kind === "txt" ? getDocumentText(doc.id).then((t) => t ?? "") : null,
+    logPickerOptions(),
+    listLinkedLogs("document", doc.id),
+  ]);
   return (
     <ResetOnNavigate>
       <ActiveSpace id={doc.spaceId} />
       <SecretEnabledProvider value={await secretPostsEnabled()}>
-        <DocumentEditForm doc={doc} body={body} />
+        <DocumentEditForm doc={doc} body={body} logOptions={logOptions} initialLogs={linked.map((l) => l.id)} />
       </SecretEnabledProvider>
     </ResetOnNavigate>
   );

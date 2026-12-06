@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { checkSpace } from "@/lib/spaces";
+import { readLogIds, setLinkedLogs } from "@/lib/log-links";
 import { readSecretForm } from "@/lib/secret";
 import { DOCUMENT_MAX_BYTES, DOCUMENT_TITLE_MAX } from "@/lib/types";
 
@@ -73,7 +74,7 @@ function decodeText(raw: Buffer): string | null {
   return text.includes("\0") ? null : text;
 }
 
-/** 제목·비밀글, txt 문서면 내용도 고친다. 올린 사람만 가능. 저장하면 그 문서를 연다. */
+/** 제목·비밀글·이은 로그, txt 문서면 내용도 고친다. 올린 사람만 가능. 저장하면 그 문서를 연다. */
 export async function updateDocument(id: number, _prev: DocumentFormState, form: FormData): Promise<DocumentFormState> {
   const user = await requireUser();
   if (!Number.isInteger(id)) return { error: "잘못된 요청입니다." };
@@ -104,6 +105,7 @@ export async function updateDocument(id: number, _prev: DocumentFormState, form:
       where id = ${id}`;
     // 비밀번호가 바뀌었으면 전에 맞힌 사람도 다시 입력해야 한다
     if (s.password !== undefined) await tx`delete from secret_unlocks where kind = 'document' and post_id = ${id}`;
+    await setLinkedLogs(tx, "document", id, readLogIds(form.getAll("logs")));
     return null;
   });
   if (error) return { error };

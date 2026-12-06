@@ -1,5 +1,6 @@
 // 카카오톡 / 트위터에서 복사한 대화 텍스트를 메시지 목록으로 바꾼다.
 // 서버(게시물 보기)와 클라이언트(작성 중 미리보기) 양쪽에서 같은 결과를 내도록 순수 함수로만 둔다.
+import { startsWithLink } from "./chat-links";
 
 export type ChatFormat = "kakao" | "twitter" | "text";
 export const CHAT_FORMATS: { value: ChatFormat; label: string }[] = [
@@ -170,7 +171,8 @@ function parseText(raw: string): ChatItem[] {
   const items: ChatItem[] = [];
   let last: Extract<ChatItem, { type: "msg" }> | null = null;
   for (const line of splitLines(raw)) {
-    const m = TEXT_LINE.exec(line);
+    // 주소로 시작하는 줄은 "https" 를 이름으로 읽지 않고 앞 메시지에 잇는다
+    const m = startsWithLink(line) ? null : TEXT_LINE.exec(line);
     if (m && m[1].trim()) {
       last = { type: "msg", speaker: m[1].trim(), body: m[2], time: null };
       items.push(last);

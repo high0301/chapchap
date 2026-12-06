@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { resolveSpace } from "@/lib/spaces";
 import { requireUser } from "@/lib/auth";
 import { listBoardCategories, listBoardTags } from "@/lib/board";
+import { logPickerOptions } from "@/lib/log-links";
 import { secretPostsEnabled } from "@/lib/secret";
 import { PageShell } from "@/app/components/page-shell";
 import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
@@ -25,15 +26,16 @@ async function Form({ searchParams }: { searchParams: Promise<Record<string, str
   // ?s= 의 게시판에 올린다 (없으면 기본 아카이브)
   const space = await resolveSpace("board", (await searchParams).s);
   if (!space) notFound();
-  const [categories, tags] = await Promise.all([listBoardCategories(space.id), listBoardTags(space.id)]);
+  const [categories, tags, logOptions] = await Promise.all([listBoardCategories(space.id), listBoardTags(space.id), logPickerOptions()]);
   return (
     <ResetOnNavigate>
       <SecretEnabledProvider value={await secretPostsEnabled()}>
         <BoardForm
           action={createBoardPost.bind(null, space.id)}
-          initial={{ title: "", format: null, raw: "", speakers: [], category: null, tags: [] }}
+          initial={{ title: "", format: null, raw: "", speakers: [], category: null, tags: [], links: [], logs: [] }}
           categories={categories}
           tags={tags}
+          logOptions={logOptions}
           submitLabel="올리기"
           cancelHref={`/board?s=${space.id}`}
         />

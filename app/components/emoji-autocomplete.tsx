@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { cx } from "@/lib/cx";
+import { CustomEmojiImg } from "./custom-emoji-img";
 import { CUSTOM_EMOJI_NAME_CHARS, customEmojiUrl, type CustomEmoji } from "@/lib/types";
 import { useCustomEmojis } from "./custom-emoji-store";
 
@@ -275,12 +276,18 @@ export function EmojiAutocomplete() {
               onPointerEnter={() => setActive(i)}
               onClick={() => pickRef.current(open, e)}
               className={cx(
-                "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded transition-colors",
+                "flex h-9 min-w-9 shrink-0 cursor-pointer items-center px-0.5 justify-center rounded transition-colors",
                 i === active ? "bg-wash ring-1 ring-ink" : "hover:bg-wash",
               )}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={customEmojiUrl(e.id)} alt="" loading="lazy" className="size-7 object-contain" />
+              <CustomEmojiImg
+                src={customEmojiUrl(e.id)}
+                alt=""
+                loading="lazy"
+                className="object-contain"
+                normal="size-7"
+                wide="h-auto w-auto max-h-8 max-w-28"
+              />
             </li>
           ))}
         </ul>

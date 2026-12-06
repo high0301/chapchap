@@ -5,9 +5,11 @@ import { requireViewer } from "@/lib/auth";
 import { requireItemAccess } from "@/lib/spaces";
 import { getDocument, getDocumentText } from "@/lib/data";
 import { listAnnotations } from "@/lib/documents";
+import { linkedLogsFor } from "@/lib/log-links";
 import { parseIdParam } from "@/lib/params";
 import { canReadPost, getSecretInfo } from "@/lib/secret";
 import { documentFileUrl } from "@/lib/types";
+import { LinkedLogs } from "@/app/components/linked-logs";
 import { PageShell, SpaceTitle } from "@/app/components/page-shell";
 import { ReadOnlyProvider } from "@/app/components/read-only";
 import { SecretGate } from "@/app/components/secret";
@@ -47,6 +49,7 @@ async function Viewer({
   const doc = await getDocument(id);
   if (!doc) notFound();
   const url = documentFileUrl(doc.id);
+  const logs = await linkedLogsFor(viewer, "document", doc.id);
   return (
     <PageShell
       title={<SpaceTitle kind="documents" spaceId={Promise.resolve(doc.spaceId)} />}
@@ -68,6 +71,7 @@ async function Viewer({
       }
     >
       <ActiveSpace id={doc.spaceId} />
+      <LinkedLogs logs={logs} className="mb-6" />
       <ReadOnlyProvider value={viewer.readOnly}>
         {doc.kind === "pdf" ? (
           <PdfViewer url={url} documentId={doc.id} meId={viewer.actorId} />

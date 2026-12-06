@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import { cx } from "@/lib/cx";
 import type { ChatItem, ChatSpeaker } from "@/lib/chat-parse";
-import { EmojiText } from "@/app/components/emoji-text";
+import { LinkedText } from "@/app/components/linked-text";
 
 /**
  * 파싱한 대화를 좌우 말풍선으로 그린다. 상태가 없어서 서버 페이지와 작성 중 미리보기에서 같이 쓴다.
  * 같은 사람이 이어 말하면 이름은 처음에만, 시간은 같은 시간대의 마지막 말풍선에만 붙인다.
- * 줄마다 data-chat-item 에 순서를 달고, overlay 로 그 줄 위에 메모 핀 등을 얹을 수 있다.
+ * 글 속 주소와 [글자](주소) 는 링크로 그린다. 줄마다 data-chat-item 에 순서를 달고, overlay 로 그 줄 위에 메모 핀 등을 얹을 수 있다.
  */
 export function ChatView({
   items,
@@ -36,7 +36,7 @@ export function ChatView({
         if (!it.speaker) {
           return (
             <div key={i} data-chat-item={i} className="relative my-4">
-              <p className="mx-auto max-w-[34rem] text-center text-sm leading-relaxed whitespace-pre-wrap text-ink-soft"><EmojiText text={it.body} /></p>
+              <p className="mx-auto max-w-[34rem] text-center text-sm leading-relaxed whitespace-pre-wrap text-ink-soft"><LinkedText text={it.body} /></p>
               {overlay?.(i)}
             </div>
           );
@@ -63,7 +63,7 @@ export function ChatView({
                   right ? "bg-ink text-paper" : "bg-wash text-ink",
                 )}
               >
-                <EmojiText text={it.body} />
+                <LinkedText text={it.body} />
               </p>
               {showTime && <span className="shrink-0 pb-0.5 text-[10.5px] whitespace-nowrap text-muted tabular-nums">{it.time}</span>}
             </div>

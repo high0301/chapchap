@@ -4,11 +4,15 @@ import { notFound } from "next/navigation";
 import { requireViewer } from "@/lib/auth";
 import { requireItemAccess } from "@/lib/spaces";
 import { getBoardPost, listBoardComments, listBoardMemos } from "@/lib/board";
+import { linkText } from "@/lib/board-links";
+import { linkedLogsFor } from "@/lib/log-links";
 import { CHAT_FORMATS, parseChat, resolveSpeakers, speakersOf } from "@/lib/chat-parse";
 import { parseIdParam } from "@/lib/params";
 import { canReadPost, getSecretInfo } from "@/lib/secret";
 import { dayKey } from "@/lib/time";
-import { ButtonLink } from "@/app/components/button";
+import { ButtonLink, buttonClass } from "@/app/components/button";
+import { ExportButton } from "@/app/components/export/export-button";
+import { LinkedLogs } from "@/app/components/linked-logs";
 import { PageShell, SpaceTitle } from "@/app/components/page-shell";
 import { LockMark, SecretGate } from "@/app/components/secret";
 import { ReadOnlyProvider } from "@/app/components/read-only";
@@ -66,7 +70,12 @@ async function Post({
     const [info, spaceId] = await Promise.all([getSecretInfo("board", id), getBoardPost(id).then((p) => p?.spaceId)]);
     return <SecretGate kind="board" id={id} hasPassword={!!info?.hasPassword} backHref={spaceId ? `/board?s=${spaceId}` : "/board"} />;
   }
-  const [post, comments, memos] = await Promise.all([getBoardPost(id), listBoardComments(id), listBoardMemos(id)]);
+  const [post, comments, memos, logs] = await Promise.all([
+    getBoardPost(id),
+    listBoardComments(id),
+    listBoardMemos(id),
+    linkedLogsFor(viewer, "board", id),
+  ]);
   if (!post) notFound();
 
   const items = parseChat(post.raw, post.format);
@@ -98,16 +107,46 @@ async function Post({
             ))}
           </ul>
         )}
+        {/* 배포용: 링크도 태그처럼 알약 모양으로, 링크 색으로 */}
+        {post.links.length > 0 && (
+          <ul className="mt-2 flex flex-wrap gap-1.5 text-[12px]">
+            {post.links.map((l, i) => (
+              <li key={i} className="min-w-0 max-w-full">
+                <a
+                  href={l.url}
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
+                  title={l.url}
+                  className="link-tint inline-flex max-w-full items-center gap-1 px-2.5 py-0.5"
+                >
+                  <span className="truncate">{linkText(l)}</span>
+                  <span aria-hidden className="shrink-0 text-[11px] opacity-60">↗</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        <LinkedLogs logs={logs} className="mt-3" />
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-[11px] text-muted tabular-nums">
           <span>
             {dayKey(post.createdAt)} · {post.authorName ?? "알 수 없음"} · {CHAT_FORMATS.find((f) => f.value === post.format)?.label}
           </span>
-          {mine && (
+          {/* 내보내기는 회원만 (방문자는 내보내기 API 를 쓸 수 없다) */}
+          {(mine || !viewer.readOnly) && (
             <span className="ml-auto flex items-center gap-2">
-              <ButtonLink href={`/board/${post.id}/edit`} size="sm" variant="subtle">
-                수정
-              </ButtonLink>
-              <DeletePostButton postId={post.id} />
+              {!viewer.readOnly && (
+                <ExportButton kind="board" ids={[post.id]} title="PDF로 내보내기" className={buttonClass({ variant: "subtle", size: "sm" })}>
+                  내보내기
+                </ExportButton>
+              )}
+              {mine && (
+                <>
+                  <ButtonLink href={`/board/${post.id}/edit`} size="sm" variant="subtle">
+                    수정
+                  </ButtonLink>
+                  <DeletePostButton postId={post.id} />
+                </>
+              )}
             </span>
           )}
         </div>

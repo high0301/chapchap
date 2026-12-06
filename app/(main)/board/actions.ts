@@ -6,6 +6,8 @@ import { after } from "next/server";
 import type { TransactionSql } from "postgres";
 import { actingId, requireUser, requireViewer } from "@/lib/auth";
 import { listBoardMemos } from "@/lib/board";
+import { readBoardLinks } from "@/lib/board-links";
+import { readLogIds, setLinkedLogs } from "@/lib/log-links";
 import { isChatFormat, parseChat, speakersOf, type ChatSpeaker } from "@/lib/chat-parse";
 import { sql } from "@/lib/db";
 import { canViewItem, checkSpace } from "@/lib/spaces";
@@ -67,7 +69,10 @@ function readForm(form: FormData) {
   if (tags.some((t) => t.length > BOARD_TAG_MAX)) return { error: `태그는 ${BOARD_TAG_MAX}자까지 쓸 수 있습니다.` } as const;
   if (tags.length > BOARD_TAGS_MAX) return { error: `태그는 ${BOARD_TAGS_MAX}개까지 붙일 수 있습니다.` } as const;
 
-  return { raw, format, title, speakers, category, tags } as const;
+  const l = readBoardLinks(form.get("links"));
+  if ("error" in l) return { error: l.error } as const;
+
+  return { raw, format, title, speakers, category, tags, links: l.links, logIds: readLogIds(form.getAll("logs")) } as const;
 }
 
 const CATEGORY_TOO_LONG = `카테고리 이름은 ${BOARD_CATEGORY_MAX}자까지 쓸 수 있습니다.`;
@@ -103,11 +108,12 @@ export async function createBoardPost(rawSpaceId: number, _prev: BoardFormState,
   if ("error" in s) return { error: s.error };
   const id = await sql.begin(async (tx) => {
     const [row] = await tx<{ id: number }[]>`
-      insert into board_posts (space_id, author_id, title, format, raw, speakers, category_id, secret, secret_password)
-      values (${spaceId}, ${user.id}, ${r.title}, ${r.format}, ${r.raw}, ${sql.json(r.speakers)}, ${await categoryId(tx, spaceId, r.category)},
+      insert into board_posts (space_id, author_id, title, format, raw, speakers, links, category_id, secret, secret_password)
+      values (${spaceId}, ${user.id}, ${r.title}, ${r.format}, ${r.raw}, ${sql.json(r.speakers)}, ${sql.json(r.links)}, ${await categoryId(tx, spaceId, r.category)},
         ${s.secret ?? false}, ${s.password ?? null})
       returning id`;
     await setTags(tx, spaceId, row.id, r.tags);
+    await setLinkedLogs(tx, "board", row.id, r.logIds);
     return row.id;
   });
   redirect(`/board/${id}`);
@@ -127,12 +133,13 @@ export async function updateBoardPost(id: number, _prev: BoardFormState, form: F
     if (!post) return false;
     await tx`
       update board_posts set title = ${r.title}, format = ${r.format}, raw = ${r.raw},
-        speakers = ${sql.json(r.speakers)}, category_id = ${await categoryId(tx, post.space_id, r.category)},
+        speakers = ${sql.json(r.speakers)}, links = ${sql.json(r.links)}, category_id = ${await categoryId(tx, post.space_id, r.category)},
         secret = ${s.secret ?? tx`secret`}, secret_password = ${s.password === undefined ? tx`secret_password` : s.password}, updated_at = now()
       where id = ${id}`;
     // 비밀번호가 바뀌었으면 전에 맞힌 사람도 다시 입력해야 한다
     if (s.password !== undefined) await tx`delete from secret_unlocks where kind = 'board' and post_id = ${id}`;
     await setTags(tx, post.space_id, id, r.tags);
+    await setLinkedLogs(tx, "board", id, r.logIds);
     return true;
   });
   if (!ok) return { error: "올린 사람만 고칠 수 있습니다." };
