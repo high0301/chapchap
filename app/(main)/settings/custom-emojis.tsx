@@ -391,7 +391,7 @@ function EmojiRow({ emoji, mine, categories }: { emoji: CustomEmoji; mine: boole
         loading="lazy"
         className="shrink-0 object-contain"
         normal="size-8"
-        wide="h-auto w-auto max-h-10 max-w-32"
+        wide="h-8 w-auto max-w-32"
       />
 
       {editing ? (

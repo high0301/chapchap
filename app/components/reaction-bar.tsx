@@ -159,11 +159,11 @@ const customReactionClass = (mine: boolean) =>
     mine ? "text-ink" : "text-muted hover:text-ink",
   );
 const customCountClass = (mine: boolean) => cx(mine && "font-semibold underline decoration-1 underline-offset-2");
-/** 보통은 반응 줄 높이(24px). 가로로 긴 것은 원본 크기로, 높이 36px·너비 128px 까지. */
+/** 반응 줄 높이(24px). 가로로 긴 것도 높이는 같고 너비만 128px 까지 늘어난다. */
 const REACTION_IMAGE = {
   className: "object-contain transition-transform group-hover:scale-110",
   normal: "h-6 w-auto",
-  wide: "h-auto w-auto max-h-9 max-w-32",
+  wide: "h-6 w-auto max-w-32",
 };
 
 function CustomEmojiImage({ reactionKey, name }: { reactionKey: ReactionKey; name: string }) {
@@ -261,7 +261,7 @@ function CustomEmojiPicker({ onPick, onClose }: { onPick: (e: CustomEmoji) => vo
                       loading="lazy"
                       className="object-contain"
                       normal="size-6"
-                      wide="h-auto w-auto max-h-7 max-w-24"
+                      wide="h-6 w-auto max-w-24"
                     />
                   </button>
                 ))}

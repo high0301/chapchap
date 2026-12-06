@@ -25,7 +25,7 @@ export function EmojiText({ text }: { text: string }) {
 
 /**
  * 글 속에 끼어 보이는 이모지 한 개. 둘레 글자 크기의 1.6배 높이. 설정의 미리보기도 이걸 쓴다.
- * 가로로 긴 것은 원본 크기로, 높이만 2.6em·너비는 글 폭까지로 묶는다.
+ * 가로로 긴 것도 높이는 같고, 너비만 글 폭까지로 묶는다.
  */
 export function InlineEmoji({ src, token }: { src: string; token: string }) {
   return (
@@ -35,7 +35,7 @@ export function InlineEmoji({ src, token }: { src: string; token: string }) {
       title={token}
       className="inline-block align-middle"
       normal="h-[1.6em] w-auto max-w-none"
-      wide="h-auto w-auto max-h-[2.6em] max-w-full"
+      wide="h-[1.6em] w-auto max-w-full"
     />
   );
 }

@@ -286,7 +286,7 @@ export function EmojiAutocomplete() {
                 loading="lazy"
                 className="object-contain"
                 normal="size-7"
-                wide="h-auto w-auto max-h-8 max-w-28"
+                wide="h-7 w-auto max-w-28"
               />
             </li>
           ))}

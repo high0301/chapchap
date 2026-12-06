@@ -8,7 +8,7 @@ export const WIDE_EMOJI_RATIO = 2;
 
 /**
  * 커스텀 이모지 그림. 보통 비율은 normal(고정 높이)로, 가로로 긴 것은 wide 로 그린다.
- * 가로로 긴 것을 고정 높이에 맞추면 글씨가 너무 작아지므로, wide 는 원본 크기(h/w auto)에 max-height·max-width 상한만 두는 용도.
+ * 가로로 긴 것을 정사각 칸에 맞추면 글씨가 너무 작아지므로, wide 는 normal 과 같은 높이에 너비만 auto(max-width 상한)로 둔다.
  * 비율은 그림을 읽은 뒤에야 알 수 있어 처음 한 번은 normal 로 그렸다가 바뀐다.
  */
 export function CustomEmojiImg({
