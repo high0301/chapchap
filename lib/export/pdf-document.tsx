@@ -1,5 +1,6 @@
 import "server-only";
 import path from "node:path";
+import { Fragment, type ReactNode } from "react";
 import { Document, Font, Link, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import { linkText } from "../board-links";
 import { splitLinks } from "../chat-links";
@@ -45,8 +46,10 @@ const s = StyleSheet.create({
     paddingTop: 56,
     paddingBottom: 64,
     paddingHorizontal: 60,
-    lineHeight: 1.75,
   },
+  // 줄 간격은 Page 가 아니라 본문에 준다. 꼬리말이 물려받으면 안 된다 (Sheet 참고)
+  // View 의 unitless lineHeight 는 그 View 의 fontSize 로 푼다 (없으면 기본 18). 그래서 글자 크기도 같이 준다.
+  content: { fontSize: 10.5, lineHeight: 1.75 },
   label: { fontSize: 7.5, letterSpacing: 1.6, color: MUTED },
   date: { marginTop: 14, fontSize: 10, letterSpacing: 0.6, color: MUTED },
   title: { marginTop: 4, fontSize: 20, fontWeight: 700, lineHeight: 1.4 },
@@ -94,17 +97,25 @@ const s = StyleSheet.create({
 
 const postAnchor = (id: number) => `post-${id}`;
 
-/** 책갈피에 달린 메모들. 메모 없이 꽂기만 했으면 꽂은 사람만 남긴다. */
+/** 한 Page 에 담을 본문 분량 (대략의 글자 수, 5~6쪽). splitLong 참고 */
+const PART_CHARS = 12_000;
+/** 글·대화 한 줄마다 이름·시간·여백으로 더하는 분량 */
+const ITEM_CHARS = 60;
+
+/**
+ * 책갈피에 달린 메모들. 메모 없이 꽂기만 했으면 꽂은 사람만 남긴다.
+ * 상자 전체가 아니라 메모 하나하나를 쪽에서 나누지 않는다. 상자를 통째로 묶으면 한 쪽보다 길 때 아래가 잘린다.
+ */
 function BookmarkNotes({ bookmark, center }: { bookmark: Bookmark; center?: boolean }) {
   return (
-    <View style={[s.notes, center ? { marginHorizontal: 24 } : {}]} wrap={false}>
+    <View style={[s.notes, center ? { marginHorizontal: 24 } : {}]}>
       {bookmark.notes.length === 0 ? (
         <Text style={s.noteMeta}>
           책갈피 · {bookmark.createdByName ?? "알 수 없음"} · {formatShort(bookmark.createdAt)}
         </Text>
       ) : (
         bookmark.notes.map((n, i) => (
-          <View key={n.id} style={i > 0 ? { marginTop: 4 } : {}}>
+          <View key={n.id} style={i > 0 ? { marginTop: 4 } : {}} wrap={false}>
             <Text style={s.noteMeta}>
               {n.authorName ?? "알 수 없음"} · {formatShort(n.createdAt)}
             </Text>
@@ -168,33 +179,85 @@ function BookmarkIndex({ posts }: { posts: Post[] }) {
   );
 }
 
+/** 글 하나가 차지하는 대략의 분량 (splitLong 용) */
+function postWeight(post: Post) {
+  const notes = post.bookmark ? 40 + post.bookmark.notes.reduce((n, note) => n + note.body.length + 40, 0) : 0;
+  return ITEM_CHARS + post.body.length + (post.dice ? 30 : 0) + notes;
+}
+
 function LogPages({ log, siteTitle }: { log: PdfLog; siteTitle: string }) {
   const title = log.title ?? "무제";
   const marked = log.posts.filter((p) => p.bookmark);
+  const parts = splitLong(log.posts.length, (i) => postWeight(log.posts[i]));
+  return parts.map(([start, end], part) => (
+    <Sheet key={start} footer={`${formatLogDate(log.logDate)} ${title}`}>
+      {part === 0 && (
+        <>
+          <Text style={s.label}>{siteTitle.toUpperCase()} · LOG</Text>
+          <Text style={s.date}>{formatLogDate(log.logDate)}</Text>
+          <Text style={s.title}>{title}</Text>
+          {log.characters.length > 0 && <Text style={s.cast}>등장 · {log.characters.map((c) => c.name).join(", ")}</Text>}
+          <View style={s.rule} />
+          {marked.length > 0 && <BookmarkIndex posts={marked} />}
+
+          {log.posts.length === 0 && <Text style={s.empty}>남겨진 글이 없습니다.</Text>}
+        </>
+      )}
+      {log.posts.slice(start, end).map((p, j) => {
+        const i = start + j;
+        // 날짜 줄과 글을 View 로 한 번 더 감싸면 react-pdf 가 쪽 끝을 잘못 계산해 몇 쪽마다 글 하나가
+        // 아래 여백·꼬리말을 넘어 잘렸다. 그래서 Fragment 로 나란히 둔다.
+        return (
+          <Fragment key={p.id}>
+            {(i === 0 || dayKey(log.posts[i - 1].createdAt) !== dayKey(p.createdAt)) && (
+              <View style={s.day} minPresenceAhead={40}>
+                <View style={s.dayLine} />
+                <Text style={s.dayText}>{dayKey(p.createdAt)}</Text>
+                <View style={s.dayLine} />
+              </View>
+            )}
+            <PostView post={p} />
+          </Fragment>
+        );
+      })}
+    </Sheet>
+  ));
+}
+
+/**
+ * 긴 본문은 여러 Page 로 나눈다. [시작, 끝) 범위들을 돌려준다.
+ * react-pdf 는 쪽을 넘길 때마다 Page 에 남은 글 전체를 다시 배치해서, 한 Page 가 길면 시간이 제곱으로 는다
+ * (3000줄 아카이브 약 3분, 그동안 서버가 다른 요청에 답하지 못했다). 그래서 대화가 길어지면 PART_CHARS 쯤에서
+ * 새 Page 를 시작한다. 그 자리 앞 쪽은 아래가 비지만, 나누는 일은 긴 글에서만 생긴다.
+ * canBreak 가 false 인 자리(이어 말하는 덩어리 한가운데)는 피하되, 그래도 너무 길어지면 나눈다.
+ */
+function splitLong(count: number, weight: (i: number) => number, canBreak: (i: number) => boolean = () => true) {
+  const parts: [number, number][] = [];
+  let start = 0;
+  let sum = 0;
+  for (let i = 0; i < count; i++) {
+    if (i > start && (sum >= PART_CHARS * 2 || (sum >= PART_CHARS && canBreak(i)))) {
+      parts.push([start, i]);
+      start = i;
+      sum = 0;
+    }
+    sum += weight(i);
+  }
+  parts.push([start, count]);
+  return parts;
+}
+
+/**
+ * A4 쪽들. 본문은 줄 간격을 준 View 로 감싸고, 꼬리말은 그 밖에 둔다.
+ * react-pdf 는 쪽 번호(render)가 있는 fixed 요소를 쪽마다 다시 배치하면서, 물려받은 unitless lineHeight 에
+ * 글자 크기를 거듭 곱한다(1.75 → 13 → 98 → …). 열 쪽쯤 넘으면 값이 1e21 을 넘어
+ * "unsupported number" 로 PDF 를 만들지 못했다. 그래서 꼬리말은 lineHeight 를 물려받지 않게 한다.
+ */
+function Sheet({ footer, children }: { footer: string; children: ReactNode }) {
   return (
     <Page size="A4" style={s.page}>
-      <Text style={s.label}>{siteTitle.toUpperCase()} · LOG</Text>
-      <Text style={s.date}>{formatLogDate(log.logDate)}</Text>
-      <Text style={s.title}>{title}</Text>
-      {log.characters.length > 0 && <Text style={s.cast}>등장 · {log.characters.map((c) => c.name).join(", ")}</Text>}
-      <View style={s.rule} />
-      {marked.length > 0 && <BookmarkIndex posts={marked} />}
-
-      {log.posts.length === 0 && <Text style={s.empty}>남겨진 글이 없습니다.</Text>}
-      {log.posts.map((p, i) => (
-        <View key={p.id}>
-          {(i === 0 || dayKey(log.posts[i - 1].createdAt) !== dayKey(p.createdAt)) && (
-            <View style={s.day} minPresenceAhead={40}>
-              <View style={s.dayLine} />
-              <Text style={s.dayText}>{dayKey(p.createdAt)}</Text>
-              <View style={s.dayLine} />
-            </View>
-          )}
-          <PostView post={p} />
-        </View>
-      ))}
-
-      <Footer text={`${formatLogDate(log.logDate)} ${title}`} />
+      <View style={s.content}>{children}</View>
+      <Footer text={footer} />
     </Page>
   );
 }
@@ -238,18 +301,23 @@ function linked(text: string) {
   );
 }
 
-/** 대화 한 줄에 붙은 메모들. 번호는 화면의 핀 번호와 같은 읽는 순서다. */
+/**
+ * 대화 한 줄에 붙은 메모들. 번호는 화면의 핀 번호와 같은 읽는 순서다.
+ * 메모·메모 댓글 하나하나만 쪽에서 나누지 않는다. 상자를 통째로 묶으면 메모 댓글이 많을 때 한 쪽을 넘어 아래가 잘렸다.
+ */
 function MemoNotes({ memos, numberOf, center }: { memos: BoardMemo[]; numberOf: (id: number) => number; center?: boolean }) {
   return (
-    <View style={[s.notes, center ? { marginHorizontal: 24 } : {}]} wrap={false}>
+    <View style={[s.notes, center ? { marginHorizontal: 24 } : {}]}>
       {memos.map((m, i) => (
         <View key={m.id} style={i > 0 ? { marginTop: 5 } : {}}>
-          <Text style={s.noteMeta}>
-            메모 {numberOf(m.id)} · {m.authorName ?? "알 수 없음"} · {formatShort(m.createdAt)}
-          </Text>
-          <Text style={s.note}>{m.body}</Text>
+          <View wrap={false}>
+            <Text style={s.noteMeta}>
+              메모 {numberOf(m.id)} · {m.authorName ?? "알 수 없음"} · {formatShort(m.createdAt)}
+            </Text>
+            <Text style={s.note}>{m.body}</Text>
+          </View>
           {m.comments.map((c) => (
-            <View key={c.id} style={s.memoComment}>
+            <View key={c.id} style={s.memoComment} wrap={false}>
               <Text style={s.noteMeta}>
                 {c.authorName ?? "알 수 없음"} · {formatShort(c.createdAt)}
               </Text>
@@ -295,79 +363,100 @@ function BoardPages({ post, siteTitle }: { post: PdfBoardPost; siteTitle: string
   const format = CHAT_FORMATS.find((f) => f.value === post.format)?.label;
   const info = [post.category?.name, post.authorName ?? "알 수 없음", format].filter(Boolean).join(" · ");
 
-  return (
-    <Page size="A4" style={s.page}>
-      <Text style={s.label}>{siteTitle.toUpperCase()} · ARCHIVE</Text>
-      <Text style={s.date}>{dayKey(post.createdAt)}</Text>
-      <Text style={s.title}>{post.title}</Text>
-      <Text style={s.cast}>{info}</Text>
-      {post.tags.length > 0 && <Text style={[s.cast, { marginTop: 2 }]}>{post.tags.map((t) => `#${t.name}`).join(" ")}</Text>}
-      {post.links.length > 0 && (
-        <View style={s.postLinks}>
-          {post.links.map((l, i) => (
-            <Text key={i}>
-              <Link src={l.url} style={s.link}>
-                {linkText(l)}
-              </Link>
-              {l.label && <Text style={{ color: MUTED }}>  {l.url}</Text>}
-            </Text>
-          ))}
-        </View>
-      )}
-      <View style={s.rule} />
-      {post.memos.length > 0 && <MemoIndex post={post} numberOf={numberOf} />}
+  const sameSpeaker = (i: number) => {
+    const it = post.items[i];
+    const prev = post.items[i - 1];
+    return it.type === "msg" && !!it.speaker && prev?.type === "msg" && prev.speaker === it.speaker;
+  };
+  const weight = (i: number) => {
+    const it = post.items[i];
+    const memos = memosAt.get(i) ?? [];
+    return (
+      ITEM_CHARS +
+      (it.type === "msg" ? it.body.length : 0) +
+      memos.reduce((n, m) => n + m.body.length + 40 + m.comments.reduce((c, mc) => c + mc.body.length + 40, 0), 0)
+    );
+  };
+  const parts = splitLong(post.items.length, weight, (i) => !sameSpeaker(i));
 
-      {post.items.length === 0 && <Text style={s.empty}>대화가 없습니다.</Text>}
-      {post.items.map((it, i) => {
-        const memos = memosAt.get(i);
-        if (it.type === "date") {
-          return (
-            <View key={i} id={itemAnchor(post.id, i)}>
-              <View style={s.day} minPresenceAhead={40}>
-                <View style={s.dayLine} />
-                <Text style={s.dayText}>{it.text}</Text>
-                <View style={s.dayLine} />
-              </View>
-              {memos && <MemoNotes memos={memos} numberOf={numberOf} center />}
-            </View>
-          );
-        }
-        if (!it.speaker) {
-          return (
-            <View key={i} id={itemAnchor(post.id, i)} style={s.post}>
-              <Text style={s.narration}>{linked(it.body)}</Text>
-              {memos && <MemoNotes memos={memos} numberOf={numberOf} center />}
-            </View>
-          );
-        }
-        // 같은 사람이 이어 말하면 한 덩어리로 묶는다: 이름은 처음에만, 구분선은 마지막에만 (화면과 같게)
-        const prev = post.items[i - 1];
-        const next = post.items[i + 1];
-        const first = !(prev?.type === "msg" && prev.speaker === it.speaker);
-        const last = !(next?.type === "msg" && next.speaker === it.speaker);
-        // 이어 말한 줄은 시간이 바뀔 때만 시간을 쓴다
-        const time = first || (prev?.type === "msg" && prev.time !== it.time) ? it.time : null;
-        return (
-          <View
-            key={i}
-            id={itemAnchor(post.id, i)}
-            style={[s.post, first ? {} : { paddingTop: 0 }, last ? {} : { paddingBottom: memos ? 8 : 3, borderBottomWidth: 0 }]}
-          >
-            {first ? (
-              <View style={s.head} minPresenceAhead={28}>
-                <Text style={s.name}>{labels.get(it.speaker) ?? it.speaker}</Text>
-                {time && <Text style={s.meta}>{time}</Text>}
-              </View>
-            ) : (
-              time && <Text style={[s.meta, { marginLeft: 0 }]}>{time}</Text>
-            )}
-            <Text style={first ? s.body : {}}>{linked(it.body)}</Text>
-            {memos && <MemoNotes memos={memos} numberOf={numberOf} />}
+  const item = (it: ChatItem, i: number) => {
+    const memos = memosAt.get(i);
+    if (it.type === "date") {
+      return (
+        <View key={i} id={itemAnchor(post.id, i)}>
+          <View style={s.day} minPresenceAhead={40}>
+            <View style={s.dayLine} />
+            <Text style={s.dayText}>{it.text}</Text>
+            <View style={s.dayLine} />
           </View>
-        );
-      })}
+          {memos && <MemoNotes memos={memos} numberOf={numberOf} center />}
+        </View>
+      );
+    }
+    if (!it.speaker) {
+      return (
+        <View key={i} id={itemAnchor(post.id, i)} style={s.post}>
+          <Text style={s.narration}>{linked(it.body)}</Text>
+          {memos && <MemoNotes memos={memos} numberOf={numberOf} center />}
+        </View>
+      );
+    }
+    // 같은 사람이 이어 말하면 한 덩어리로 묶는다: 이름은 처음에만, 구분선은 마지막에만 (화면과 같게)
+    const prev = post.items[i - 1];
+    const first = !sameSpeaker(i);
+    const last = !(i + 1 < post.items.length && sameSpeaker(i + 1));
+    // 이어 말한 줄은 시간이 바뀔 때만 시간을 쓴다
+    const time = first || (prev?.type === "msg" && prev.time !== it.time) ? it.time : null;
+    return (
+      <View
+        key={i}
+        id={itemAnchor(post.id, i)}
+        style={[s.post, first ? {} : { paddingTop: 0 }, last ? {} : { paddingBottom: memos ? 8 : 3, borderBottomWidth: 0 }]}
+      >
+        {first ? (
+          <View style={s.head} minPresenceAhead={28}>
+            <Text style={s.name}>{labels.get(it.speaker) ?? it.speaker}</Text>
+            {time && <Text style={s.meta}>{time}</Text>}
+          </View>
+        ) : (
+          time && <Text style={[s.meta, { marginLeft: 0 }]}>{time}</Text>
+        )}
+        <Text style={first ? s.body : {}}>{linked(it.body)}</Text>
+        {memos && <MemoNotes memos={memos} numberOf={numberOf} />}
+      </View>
+    );
+  };
 
-      {post.comments.length > 0 && (
+  return parts.map(([start, end], part) => (
+    <Sheet key={start} footer={`${dayKey(post.createdAt)} ${post.title}`}>
+      {part === 0 && (
+        <>
+          <Text style={s.label}>{siteTitle.toUpperCase()} · ARCHIVE</Text>
+          <Text style={s.date}>{dayKey(post.createdAt)}</Text>
+          <Text style={s.title}>{post.title}</Text>
+          <Text style={s.cast}>{info}</Text>
+          {post.tags.length > 0 && <Text style={[s.cast, { marginTop: 2 }]}>{post.tags.map((t) => `#${t.name}`).join(" ")}</Text>}
+          {post.links.length > 0 && (
+            <View style={s.postLinks}>
+              {post.links.map((l, i) => (
+                <Text key={i}>
+                  <Link src={l.url} style={s.link}>
+                    {linkText(l)}
+                  </Link>
+                  {l.label && <Text style={{ color: MUTED }}>  {l.url}</Text>}
+                </Text>
+              ))}
+            </View>
+          )}
+          <View style={s.rule} />
+          {post.memos.length > 0 && <MemoIndex post={post} numberOf={numberOf} />}
+
+          {post.items.length === 0 && <Text style={s.empty}>대화가 없습니다.</Text>}
+        </>
+      )}
+      {post.items.slice(start, end).map((it, j) => item(it, start + j))}
+
+      {part === parts.length - 1 && post.comments.length > 0 && (
         <View>
           <Text style={s.section} minPresenceAhead={40}>
             댓글 {post.comments.length}
@@ -383,10 +472,8 @@ function BoardPages({ post, siteTitle }: { post: PdfBoardPost; siteTitle: string
           ))}
         </View>
       )}
-
-      <Footer text={`${dayKey(post.createdAt)} ${post.title}`} />
-    </Page>
-  );
+    </Sheet>
+  ));
 }
 
 /** 아카이브 글마다 새 쪽에서 시작하는 PDF 한 파일 */
