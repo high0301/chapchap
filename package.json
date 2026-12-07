@@ -1,6 +1,6 @@
 {
   "name": "chapchap",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "private": true,
   "scripts": {
     "predev": "npm run db:migrate",
