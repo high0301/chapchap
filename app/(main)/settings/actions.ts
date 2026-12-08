@@ -10,12 +10,12 @@ export type EmojiResult = { error?: string; ok?: number };
 
 const MAX_BYTES = CUSTOM_EMOJI_MAX_MB * 1024 * 1024;
 
-function readFields(form: FormData): { name: string; category: string } | { error: string } {
+function readFields(form: FormData): { name: string; category: string; big: boolean } | { error: string } {
   const name = String(form.get("name") ?? "").normalize("NFC").trim().toLowerCase();
   const category = String(form.get("category") ?? "").normalize("NFC").replace(/\s+/g, " ").trim();
   if (!CUSTOM_EMOJI_NAME_RE.test(name)) return { error: "이름은 한글·영문 소문자·숫자·_ 로 32자까지 쓸 수 있습니다." };
   if (category.length > CUSTOM_EMOJI_CATEGORY_MAX) return { error: `분류는 ${CUSTOM_EMOJI_CATEGORY_MAX}자까지 쓸 수 있습니다.` };
-  return { name, category };
+  return { name, category, big: form.get("big") === "on" };
 }
 
 const isUniqueViolation = (e: unknown) => (e as { code?: string })?.code === "23505";
@@ -39,8 +39,8 @@ export async function addCustomEmoji(form: FormData): Promise<EmojiResult> {
   }
   try {
     await sql`
-      insert into custom_emojis (name, category, image, created_by)
-      values (${fields.name}, ${fields.category}, ${image}, ${user.id})`;
+      insert into custom_emojis (name, category, big, image, created_by)
+      values (${fields.name}, ${fields.category}, ${fields.big}, ${image}, ${user.id})`;
   } catch (e) {
     if (isUniqueViolation(e)) return { error: `:${fields.name}: 은 이미 있는 이름입니다.` };
     throw e;
@@ -56,7 +56,7 @@ export async function updateCustomEmoji(id: number, form: FormData): Promise<Emo
   if ("error" in fields) return fields;
   try {
     const r = await sql`
-      update custom_emojis set name = ${fields.name}, category = ${fields.category}
+      update custom_emojis set name = ${fields.name}, category = ${fields.category}, big = ${fields.big}
       where id = ${id} and created_by = ${user.id}`;
     if (r.count === 0) return { error: "올린 사람만 고칠 수 있습니다." };
   } catch (e) {

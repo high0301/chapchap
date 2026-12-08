@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
+import { flushSync } from "react-dom";
 import { unstable_isUnrecognizedActionError, unstable_rethrow, useRouter } from "next/navigation";
 import { animate, utils } from "animejs";
 import { ConfirmDialog } from "@/app/components/confirm-dialog";
@@ -20,8 +21,10 @@ import {
   type TodoReceivedGift,
   type TodoSound,
 } from "@/lib/types";
+import type { StampView } from "@/lib/challenge-shared";
 import { addTodo, clearDoneTodos, deleteTodo, lockTodos, setTodoDaily, setTodoDone, unlockTodos } from "./actions";
 import { InstallButton } from "./install-button";
+import { StampArt, slamStamp } from "./calendar/stamp";
 
 /** 대사를 하나도 등록하지 않았을 때 */
 const DEFAULT_LINES = ["잘했어!", "하나 끝!", "좋아, 이 기세로!"];
@@ -33,8 +36,8 @@ function randomOther(length: number, current: number) {
   return n >= current ? n + 1 : n;
 }
 
-/** 화면 맨 위 줄: 제목 + (보기 전환) + (홈 화면에 추가). 불러오는 동안은 제목만 그린다. */
-export function TodoHeader({ children }: { children?: ReactNode }) {
+/** 화면 맨 위 줄: 제목 + (보기 전환) + (홈 화면에 추가). 불러오는 동안은 제목만 그린다. 캘린더 화면도 같이 쓴다. */
+export function TodoHeader({ title = "Todo", children }: { title?: string; children?: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3 px-4 pt-[max(1rem,env(safe-area-inset-top))] md:px-10 md:pt-8">
       <div className="flex shrink-0 items-center gap-3">
@@ -42,7 +45,7 @@ export function TodoHeader({ children }: { children?: ReactNode }) {
         <Link href="/home" aria-label="Home" title="Home" className="text-ink transition-opacity hover:opacity-60">
           <span aria-hidden className="site-logo size-6 md:size-7" />
         </Link>
-        <h1 className="label-caps text-[13px] text-muted">Todo</h1>
+        <h1 className="label-caps text-[13px] text-muted">{title}</h1>
       </div>
       {children}
     </div>
@@ -58,7 +61,7 @@ const ACTION_TIMEOUT_MS = 15_000;
  * 그 뒤의 체크·추가도 모두 멈춰 무한 로딩이 된다. 그래서 오래 걸리면 페이지를 새로 불러와 줄을 비운다.
  * 앱을 띄워 둔 사이 새로 배포돼 액션을 찾지 못하면 바로 새로 불러오고, 연결이 끊겨 실패하면 오류를 돌려준다.
  */
-async function run<T extends { error?: string }>(action: () => Promise<T>): Promise<Partial<T>> {
+export async function run<T extends { error?: string }>(action: () => Promise<T>): Promise<Partial<T>> {
   const timer = setTimeout(() => location.reload(), ACTION_TIMEOUT_MS);
   try {
     return await action();
@@ -97,6 +100,14 @@ export function TodoBoard({ columns, meId }: { columns: TodoColumn[]; meId: numb
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
           {columns.length > 1 && <ViewSwitch columns={columns} view={view} onChange={setView} />}
           {/* 캐릭터를 누를 때의 소리. 사이트 효과음 설정과 같은 값이다. */}
+          <Link
+            href="/todo/calendar"
+            aria-label="캘린더"
+            title="캘린더 · 도장과 챌린지"
+            className="flex size-7 items-center justify-center text-ink-soft transition-colors hover:text-ink"
+          >
+            <BadgeCheckIcon className="size-[18px]" />
+          </Link>
           <SoundToggle />
           <InstallButton />
         </div>
@@ -163,6 +174,8 @@ function Column({
   const [speech, setSpeech] = useState<Speech | null>(null);
   // 접으면 이름·완료율만 남기고 목록을 숨겨 캐릭터가 보이게 한다.
   const [collapsed, setCollapsed] = useState(false);
+  // 목록이 100% 가 되어 오늘 캘린더에 도장이 찍힌 순간. 투두 상자 위에도 잠깐 '꿍' 찍어 보인다.
+  const [stamp, setStamp] = useState<{ key: number; view: StampView } | null>(null);
   const lastLine = useRef(-1);
   // 서버가 뽑아 준 직전 대사. 다음엔 다른 대사가 나오게 알려 준다.
   const lastLineId = useRef<number | null>(null);
@@ -213,6 +226,20 @@ function Column({
       setGifts((list) => [gift, ...list]);
       setSpeech({ key: ++speechSeq.current, text: line, gift });
     } else if (next) say(r.line);
+    if (r.stamped) showStamp(r.stamped);
+  }
+
+  function showStamp(view: StampView) {
+    const key = Date.now();
+    flushSync(() => setStamp({ key, view }));
+    const mark = document.querySelector(`[data-mark="todo-${column.userId}"]`);
+    slamStamp(mark, { big: true });
+    setTimeout(() => {
+      const fade = mark?.parentElement?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, fill: "forwards" });
+      const clear = () => setStamp((s) => (s?.key === key ? null : s));
+      if (fade) fade.finished.then(clear, clear);
+      else clear();
+    }, 3200);
   }
 
   async function lock() {
@@ -269,6 +296,16 @@ function Column({
           left ? "lg:right-auto lg:left-[6%]" : "lg:right-[6%] lg:left-auto"
         }`}
       >
+        {stamp && (
+          <Link
+            key={stamp.key}
+            href="/todo/calendar"
+            aria-label="오늘 캘린더에 할 일 도장이 찍혔어요"
+            className="absolute -top-5 -right-3 z-20 md:-right-5"
+          >
+            <StampArt view={stamp.view} mark={`todo-${column.userId}`} className="size-24 md:size-28" />
+          </Link>
+        )}
         <header
           className={`rule-b px-3 pt-3 pb-3 [--rule-inset:0.75rem] after:transition-opacity after:duration-500 md:px-5 md:pt-5 md:pb-4 md:[--rule-inset:1.25rem] ${
             collapsed ? "after:opacity-0" : ""
@@ -973,5 +1010,15 @@ function Bubble({ text, gift, onEnd }: { text: string; gift?: TodoReceivedGift; 
         )}
       </div>
     </div>
+  );
+}
+
+/** 도장·챌린지 모음으로 가는 아이콘. Flaticon UIcons "badge-check" (regular chubby, 19029721). */
+function BadgeCheckIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden className={className} fill="currentColor">
+      <path d="M21.262,8.435c-.059-.058-.117-.114-.176-.169,.002-.08,.003-.161,.003-.245,0-3.247-1.802-5.035-5.072-5.035-.087,0-.172,.001-.257,.004-.057-.06-.116-.121-.178-.182-1.183-1.171-2.316-1.716-3.57-1.716s-2.427,.561-3.598,1.72c-.06,.059-.117,.119-.173,.177-.084-.002-.17-.003-.258-.003-3.271,0-5.072,1.788-5.072,5.035,0,.082,0,.163,.004,.243-.06,.056-.118,.113-.178,.172-.746,.739-1.737,1.911-1.737,3.543,0,1.237,.585,2.444,1.738,3.586,.059,.058,.117,.114,.176,.169-.002,.08-.003,.161-.003,.245,0,3.247,1.802,5.035,5.072,5.035,.086,0,.172-.001,.256-.004,.058,.06,.117,.121,.179,.182,1.166,1.155,2.334,1.716,3.569,1.716,1.252,0,2.428-.561,3.599-1.72,.06-.059,.117-.119,.174-.178,.083,.002,.169,.003,.257,.003,3.271,0,5.072-1.788,5.072-5.035,0-.082,0-.163-.004-.243,.059-.056,.118-.113,.178-.172,.746-.739,1.737-1.911,1.737-3.543,0-1.237-.585-2.444-1.738-3.586Zm-1.407,5.709c-.148,.147-.293,.279-.435,.397-.253,.21-.387,.532-.357,.86,.018,.185,.026,.378,.026,.578,0,2.127-.919,3.035-3.072,3.035-.212,0-.409-.008-.595-.024-.322-.024-.645,.104-.854,.354-.118,.141-.251,.285-.393,.426-.773,.766-1.489,1.138-2.188,1.138-.435,0-1.133-.118-2.161-1.137-.15-.149-.284-.292-.403-.433-.191-.226-.471-.354-.764-.354-.03,0-.473,.03-.676,.03-2.153,0-3.072-.908-3.072-3.035,0-.21,.008-.404,.024-.585,.029-.33-.106-.653-.363-.862-.143-.117-.285-.248-.428-.388-.76-.752-1.145-1.479-1.145-2.164,0-.875,.612-1.595,1.146-2.124,.146-.145,.292-.279,.437-.399,.252-.211,.385-.532,.355-.859-.018-.185-.026-.378-.026-.577,0-2.127,.919-3.035,3.072-3.035,.212,0,.408,.007,.592,.024,.337,.032,.647-.104,.856-.354,.118-.141,.251-.285,.393-.426,.773-.766,1.489-1.138,2.188-1.138,.436,0,1.134,.118,2.161,1.136,.149,.149,.283,.292,.402,.433,.211,.25,.522,.38,.857,.351,.186-.017,.382-.026,.584-.026,2.153,0,3.072,.908,3.072,3.035,0,.21-.008,.404-.024,.585-.029,.33,.106,.653,.363,.862,.143,.117,.285,.248,.428,.388,.76,.752,1.145,1.479,1.145,2.164,0,.875-.612,1.595-1.146,2.124Z" />
+      <path d="M15.548,9.04c-.49-.252-1.095-.06-1.347,.431-.969,1.879-2.196,2.941-2.849,3.411-.475-.331-1.182-.882-1.635-1.502-.326-.445-.951-.544-1.397-.218-.446,.326-.543,.952-.218,1.397,.98,1.342,2.669,2.333,2.74,2.375,.155,.09,.329,.136,.503,.136,.154,0,.309-.036,.451-.107,.101-.051,2.485-1.284,4.182-4.576,.253-.491,.061-1.094-.431-1.347Z" />
+    </svg>
   );
 }

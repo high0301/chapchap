@@ -128,3 +128,91 @@ export async function playPop(sound: TodoSound, { preview = false } = {}) {
   src.connect(gain).connect(ctx.destination);
   src.start();
 }
+
+// ---------- 캘린더 도장 '꿍' ----------
+// 파일 없이 Web Audio 로 만든다: 낮게 떨어지는 사인파(꿍) + 짧은 잡음(종이에 닿는 소리) + 뒤따르는 작은 '뽁'.
+// 켜기/끄기는 위의 효과음 설정을 같이 쓴다.
+
+let noise: AudioBuffer | null = null;
+
+function noiseBuffer(ac: AudioContext) {
+  if (noise) return noise;
+  noise = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.08), ac.sampleRate);
+  const data = noise.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+  return noise;
+}
+
+/** 도장이 '꿍' 찍히는 소리. big 이면 더 묵직하게(할 일 100% 도장). 클릭 핸들러나 모션 시작에 맞춰 부른다. */
+export async function playStamp({ big = false } = {}) {
+  if (typeof window === "undefined" || !("AudioContext" in window) || !isSoundOn()) return;
+  ctx ??= new AudioContext();
+  if (ctx.state === "suspended") await ctx.resume().catch(() => {});
+  const ac = ctx;
+  const t = ac.currentTime + 0.01;
+  const out = ac.createGain();
+  out.gain.value = big ? 0.55 : 0.42;
+  out.connect(ac.destination);
+
+  // 꿍: 높은 곳에서 낮게 뚝 떨어지는 사인파
+  const thump = ac.createOscillator();
+  thump.type = "sine";
+  thump.frequency.setValueAtTime(big ? 150 : 190, t);
+  thump.frequency.exponentialRampToValueAtTime(big ? 42 : 60, t + 0.16);
+  const thumpGain = ac.createGain();
+  thumpGain.gain.setValueAtTime(0.0001, t);
+  thumpGain.gain.exponentialRampToValueAtTime(1, t + 0.008);
+  thumpGain.gain.exponentialRampToValueAtTime(0.0001, t + (big ? 0.32 : 0.24));
+  thump.connect(thumpGain).connect(out);
+  thump.start(t);
+  thump.stop(t + 0.4);
+
+  // 탁: 고무가 종이에 닿는 짧은 잡음
+  const hit = ac.createBufferSource();
+  hit.buffer = noiseBuffer(ac);
+  const filter = ac.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = 1400;
+  const hitGain = ac.createGain();
+  hitGain.gain.setValueAtTime(0.5, t);
+  hitGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+  hit.connect(filter).connect(hitGain).connect(out);
+  hit.start(t);
+
+  // 뽁: 도장을 떼며 나는 작고 귀여운 소리 (쫀득하게 튕겨 오르는 모션과 맞춘다)
+  const pop = ac.createOscillator();
+  pop.type = "triangle";
+  const p = t + (big ? 0.2 : 0.16);
+  pop.frequency.setValueAtTime(520, p);
+  pop.frequency.exponentialRampToValueAtTime(980, p + 0.06);
+  const popGain = ac.createGain();
+  popGain.gain.setValueAtTime(0.0001, p);
+  popGain.gain.exponentialRampToValueAtTime(0.18, p + 0.01);
+  popGain.gain.exponentialRampToValueAtTime(0.0001, p + 0.09);
+  pop.connect(popGain).connect(out);
+  pop.start(p);
+  pop.stop(p + 0.12);
+}
+
+/** 챌린지 달성 팝업의 작은 팡파르 (도-미-솔-도) */
+export async function playFanfare() {
+  if (typeof window === "undefined" || !("AudioContext" in window) || !isSoundOn()) return;
+  ctx ??= new AudioContext();
+  if (ctx.state === "suspended") await ctx.resume().catch(() => {});
+  const ac = ctx;
+  const t = ac.currentTime + 0.02;
+  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+    const o = ac.createOscillator();
+    o.type = "square";
+    o.frequency.value = f;
+    const g = ac.createGain();
+    const s = t + i * 0.1;
+    const len = i === 3 ? 0.42 : 0.1;
+    g.gain.setValueAtTime(0.0001, s);
+    g.gain.exponentialRampToValueAtTime(0.06, s + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, s + len);
+    o.connect(g).connect(ac.destination);
+    o.start(s);
+    o.stop(s + len + 0.02);
+  });
+}

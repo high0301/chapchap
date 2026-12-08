@@ -257,7 +257,15 @@ export const CUSTOM_EMOJI_CATEGORY_MAX = 20;
 export const CUSTOM_EMOJI_MAX_MB = 2;
 
 /** 회원이 올린 커스텀 이모지 */
-export type CustomEmoji = { id: number; name: string; category: string; createdBy: number | null; createdByName: string | null };
+export type CustomEmoji = {
+  id: number;
+  name: string;
+  category: string;
+  /** 크게 노출: 글 속에서 64x64 안에 맞춰 크게 보인다 */
+  big: boolean;
+  createdBy: number | null;
+  createdByName: string | null;
+};
 export const customEmojiUrl = (id: number) => `/api/emojis/${id}`;
 /** 메모·메모 댓글을 반응과 함께 */
 export type Reacted<T> = T & { reactions: Reaction[] };

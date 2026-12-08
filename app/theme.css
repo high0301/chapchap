@@ -264,3 +264,20 @@ html:root :is(input, textarea, select):is(:focus, :focus-visible, :active) {
     var(--color-paper) 70%
   );
 }
+
+/*
+  캘린더(/todo/calendar): 원본의 하늘색 강조를 포인트 색으로 바꿔 쓴다.
+  cal-tint: 고른 챌린지 기간의 칸·카드 / cal-tint-hover: 도장을 찍을 수 있는 칸 / cal-accent-*: 진행 막대·경험치 글자
+*/
+.cal-tint {
+  background-color: color-mix(in oklab, var(--color-point) 7%, #fff);
+}
+.cal-tint-hover:hover {
+  background-color: color-mix(in oklab, var(--color-point) 14%, #fff);
+}
+.cal-accent-bg {
+  background-color: var(--color-point);
+}
+.cal-accent-text {
+  color: color-mix(in oklab, var(--color-point) 75%, var(--color-ink));
+}

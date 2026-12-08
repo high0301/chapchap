@@ -471,3 +471,15 @@ input:not([type="checkbox"], [type="radio"]):active {
     animation: none;
   }
 }
+
+/*
+ * 캘린더 칸의 할 일 도장 크기(도트 그림일 때): 칸 너비의 90% 에서 16px 의 정수배로 내림한다.
+ * 16px 도트 그림을 어중간한 배율로 늘리면 픽셀마다 굵기가 달라 깨져 보인다.
+ * 칸(@container)의 너비를 기준으로 하고, round() 를 모르는 브라우저는 앞의 90% 를 쓴다.
+ */
+.todo-stamp-size {
+  width: 90%;
+  height: 90%;
+  width: max(16px, round(down, 90cqw, 16px));
+  height: max(16px, round(down, 90cqw, 16px));
+}

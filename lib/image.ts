@@ -94,3 +94,20 @@ export async function normalizeEmoji(input: Buffer) {
     .toBuffer();
   return { data, type: "image/webp" as const };
 }
+
+/**
+ * 직접 올리는 도장 그림. 64px 이하의 작은 그림은 도트 그림으로 보고 크기 그대로 PNG 로 둔다(화면에서 정수배로 키운다).
+ * 그보다 크면 비율을 유지한 채 192x192 안으로 줄인다.
+ */
+export async function normalizeStamp(input: Buffer) {
+  const img = sharp(input, { limitInputPixels: 40_000_000 }).rotate();
+  const meta = await img.metadata();
+  const pixel = Math.max(meta.width ?? 0, meta.height ?? 0) <= 64;
+  const data = pixel
+    ? await img.png().toBuffer()
+    : await img
+        .resize(192, 192, { fit: "inside", withoutEnlargement: true, kernel: "lanczos3" })
+        .webp({ quality: 90, alphaQuality: 100 })
+        .toBuffer();
+  return { data, pixel, type: pixel ? ("image/png" as const) : ("image/webp" as const) };
+}

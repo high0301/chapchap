@@ -4,6 +4,8 @@ import { refresh } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { AVATAR_MAX_BYTES, PORTRAIT_MAX_BYTES, normalizeTodoCharacter, normalizeTodoGift, sniffImage } from "@/lib/image";
+import { stampTodayIfComplete } from "@/lib/calendar";
+import type { StampView } from "@/lib/challenge-shared";
 import { claimTodoReward, clearStaleTodos, getTodoPartner, isTodoLocked, listTodos, pickTodoLine } from "@/lib/todos";
 import {
   TODO_GIFT_NAME_MAX,
@@ -49,12 +51,13 @@ export async function addTodo(raw: string): Promise<{ error?: string; todo?: Tod
  * 완료로 바꾸면 내 캐릭터가 말할 대사 하나를 뽑아 준다(내가 쓴 것과 상대가 써 준 것 중에서, 뽑기처럼 하나씩만 보인다).
  * 대사가 없으면 line 은 null 이고 화면이 기본 대사를 쓴다. lastLineId 는 같은 대사가 연달아 나오지 않게 빼 둘 것.
  * 잠근 목록이 이걸로 100% 가 됐으면 대신 reward(선물 + 100% 대사)를 돌려주고 잠금이 풀린다.
+ * 목록이 100% 가 되어 오늘 캘린더에 도장이 처음 찍혔으면 stamped 에 찍힌 그림이 온다.
  */
 export async function setTodoDone(
   id: number,
   done: boolean,
   lastLineId: number | null = null,
-): Promise<{ error?: string; line?: TodoCharacterLine | null; reward?: TodoReward }> {
+): Promise<{ error?: string; line?: TodoCharacterLine | null; reward?: TodoReward; stamped?: StampView | null }> {
   const user = await requireUser();
   if (!Number.isInteger(id)) return { error: "잘못된 요청입니다." };
   const r = await sql`
@@ -62,9 +65,10 @@ export async function setTodoDone(
     where id = ${id} and user_id = ${user.id}`;
   if (r.count === 0) return { error: "고칠 수 없는 할 일입니다." };
   if (!done) return {};
-  const reward = await claimTodoReward(user.id);
-  if (reward) return { reward };
-  return { line: await pickTodoLine(user.id, Number.isInteger(lastLineId) ? lastLineId : null) };
+  // 목록이 100% 가 되면 오늘 캘린더에 할 일 도장이 찍힌다. 처음 찍혔을 때만 stamped.
+  const [reward, stamped] = await Promise.all([claimTodoReward(user.id), stampTodayIfComplete(user.id)]);
+  if (reward) return { reward, stamped };
+  return { line: await pickTodoLine(user.id, Number.isInteger(lastLineId) ? lastLineId : null), stamped };
 }
 
 export async function deleteTodo(id: number): Promise<TodoResult> {

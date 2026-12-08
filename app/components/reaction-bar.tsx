@@ -32,6 +32,9 @@ export function ReactionBar({
       : [...list, { key, userId: meId, userName: null, emojiName }],
   );
   const ref = useRef<HTMLDivElement>(null);
+  // '크게 노출'로 올린 커스텀 이모지는 반응으로도 크게 보인다. 반응에는 이모지 번호만 오므로 화면이 받아 둔 목록에서 찾는다.
+  const emojis = useCustomEmojis();
+  const bigIds = new Set((emojis ?? []).filter((e) => e.big).map((e) => e.id));
 
   function close() {
     setOpen(false);
@@ -82,7 +85,7 @@ export function ReactionBar({
             title={`${g.label} · ${names}`}
             className={g.emoji ? reactionPillClass(mine) : customReactionClass(mine)}
           >
-            {g.emoji ? <span className="text-[13px] leading-none">{g.emoji}</span> : <CustomEmojiImage reactionKey={g.key} name={g.label} />}
+            {g.emoji ? <span className="text-[13px] leading-none">{g.emoji}</span> : <CustomEmojiImage reactionKey={g.key} name={g.label} bigIds={bigIds} />}
             <span className={g.emoji ? undefined : customCountClass(mine)}>{g.users.length}</span>
           </button>
         );
@@ -165,18 +168,25 @@ const REACTION_IMAGE = {
   normal: "h-6 w-auto",
   wide: "h-6 w-auto max-w-32",
 };
+/** '크게 노출': 글 속과 같이 64x64 칸 안에 비율을 지켜 맞춘다 (가로로 긴 것은 너비 64). */
+const BIG_REACTION_IMAGE = {
+  className: REACTION_IMAGE.className,
+  normal: "h-16 w-auto max-w-16",
+  wide: "h-auto w-16",
+};
+const reactionImage = (big: boolean) => (big ? BIG_REACTION_IMAGE : REACTION_IMAGE);
 
-function CustomEmojiImage({ reactionKey, name }: { reactionKey: ReactionKey; name: string }) {
+function CustomEmojiImage({ reactionKey, name, bigIds }: { reactionKey: ReactionKey; name: string; bigIds: Set<number> }) {
   const id = customEmojiIdOf(reactionKey);
   if (!id) return null;
-  return <CustomEmojiImg src={customEmojiUrl(id)} alt={name} {...REACTION_IMAGE} />;
+  return <CustomEmojiImg src={customEmojiUrl(id)} alt={name} {...reactionImage(bigIds.has(id))} />;
 }
 
 /** 반응으로 달렸을 때의 모습 미리보기 (누르는 기능 없음) */
-export function CustomReactionPreview({ src, name, count }: { src: string; name: string; count: number }) {
+export function CustomReactionPreview({ src, name, count, big = false }: { src: string; name: string; count: number; big?: boolean }) {
   return (
     <span className={cx(customReactionClass(false), "pointer-events-none")} title={`:${name}:`}>
-      <CustomEmojiImg src={src} alt="" {...REACTION_IMAGE} />
+      <CustomEmojiImg src={src} alt="" {...reactionImage(big)} />
       {count}
     </span>
   );

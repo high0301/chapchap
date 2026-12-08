@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { animate, stagger } from "animejs";
 import { useDropzone } from "react-dropzone";
@@ -14,6 +14,16 @@ import { GalleryViewer } from "@/app/components/gallery-viewer";
 import { playPageFlip } from "@/lib/sfx";
 import { IMAGE_DROP_ACCEPT, imageRejectMessage } from "@/lib/image-drop";
 import { formatLogDate } from "@/lib/time";
+import {
+  GALLERY_PAGE_SIZE,
+  clampPage,
+  getGalleryViewMode,
+  pageCount,
+  pageNumbers,
+  pageSlice,
+  setGalleryViewMode,
+  subscribeGalleryViewMode,
+} from "@/lib/gallery-paging";
 import {
   GALLERY_CAPTION_MAX,
   GALLERY_MAX_MB,
@@ -64,6 +74,8 @@ export function GalleryBoard({ spaceId, images, logs, tags, meId, filter, tagFil
   // 어떤 필터에서 섞었는지 같이 기억해, 필터가 바뀌면 원래 순서부터 다시 보여 준다.
   const view = `${filter?.id ?? ""}/${tagFilter?.id ?? ""}`;
   const [shuffled, setShuffled] = useState<{ view: string; ids: number[] } | null>(null);
+  // 페이징 모드의 지금 쪽. 필터를 바꾸거나 섞으면 첫 쪽부터 본다.
+  const [pageAt, setPageAt] = useState({ view, page: 1 });
   const shown = useMemo(() => {
     if (!shuffled || shuffled.view !== view) return images;
     const byId = new Map(images.map((i) => [i.id, i]));
@@ -89,6 +101,22 @@ export function GalleryBoard({ spaceId, images, logs, tags, meId, filter, tagFil
     // 섞인 카드가 다시 차례로 떠오르게 한다.
     seen.current.clear();
     setShuffled({ view, ids: next });
+    setPageAt({ view, page: 1 });
+  }
+
+  // 보기 방식: 스크롤(기본) 또는 20개씩 페이징. 서버에선 저장값을 모르므로 스크롤로 그렸다가 브라우저에서 맞춘다.
+  const mode = useSyncExternalStore(subscribeGalleryViewMode, getGalleryViewMode, () => "scroll" as const);
+  const paged = mode === "paged";
+  // 지워서 쪽이 줄면 마지막 쪽으로 맞춘다.
+  const page = clampPage(pageAt.view === view ? pageAt.page : 1, shown.length);
+  const pages = pageCount(shown.length);
+  const visible = useMemo(() => (paged ? pageSlice(shown, page) : shown), [paged, shown, page]);
+
+  function goPage(p: number) {
+    setPageAt({ view, page: clampPage(p, shown.length) });
+    // 목록 머리가 화면 위로 올라가 있으면 거기로 돌아간다
+    const top = ref.current?.getBoundingClientRect().top ?? 0;
+    if (top < 0) ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   // 처음 보이는 카드(첫 화면, 새로 올린 이미지)만 살짝 아래에서 차례로 떠오른다.
@@ -106,7 +134,7 @@ export function GalleryBoard({ spaceId, images, logs, tags, meId, filter, tagFil
       duration: 800,
       ease: "outExpo",
     });
-  }, [shown]);
+  }, [visible]);
 
   return (
     <>
@@ -127,13 +155,29 @@ export function GalleryBoard({ spaceId, images, logs, tags, meId, filter, tagFil
               <EditButton categories={tags} actions={{ rename: renameGalleryTag }} maxLength={GALLERY_TAG_MAX} label="태그" />
             </nav>
           )}
+          {images.length > GALLERY_PAGE_SIZE && (
+            <button
+              type="button"
+              onClick={() => setGalleryViewMode(paged ? "scroll" : "paged")}
+              aria-pressed={paged}
+              aria-label={paged ? "스크롤로 보기" : `${GALLERY_PAGE_SIZE}개씩 쪽으로 보기`}
+              title={paged ? "스크롤로 보기" : `${GALLERY_PAGE_SIZE}개씩 쪽으로 보기`}
+              className={`ml-auto flex size-8 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-wash hover:text-ink ${
+                paged ? "text-ink" : "text-muted"
+              }`}
+            >
+              {paged ? <ScrollIcon /> : <PagesIcon />}
+            </button>
+          )}
           {images.length > 1 && (
             <button
               type="button"
               onClick={shuffle}
               aria-label="순서 섞기"
               title="순서 섞기 (새로고침하면 원래대로)"
-              className="ml-auto flex size-8 shrink-0 items-center justify-center text-muted transition-colors hover:text-ink"
+              className={`flex size-8 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-wash hover:text-ink ${
+                images.length > GALLERY_PAGE_SIZE ? "" : "ml-auto"
+              }`}
             >
               <ShuffleIcon />
             </button>
@@ -163,59 +207,62 @@ export function GalleryBoard({ spaceId, images, logs, tags, meId, filter, tagFil
         </EmptyState>
       ) : (
         // 원본 비율을 살려 세로로 흘러가는 벽돌 배치
-        <ul ref={ref} className="mt-10 columns-2 gap-4 sm:columns-3 xl:columns-4">
-          {shown.map((img) =>
-            img.locked ? (
-              // 읽을 수 없는 비밀 게시물: 이미지 대신 자물쇠 칸 (비밀번호가 있으면 여기서 연다)
-              <li key={img.id} data-card={img.id} className="mb-4 break-inside-avoid box-soft overflow-hidden bg-paper">
-                <SecretGate kind="gallery" id={img.id} hasPassword={img.hasPassword} compact />
-              </li>
-            ) : (
-            // 반응 줄은 버튼 안에 넣을 수 없어서, 카드 모양은 바깥 칸에 두고 버튼과 반응 줄을 나란히 담는다.
-            <li
-              key={img.id}
-              data-card={img.id}
-              className="mb-4 break-inside-avoid box-soft box-soft-hover overflow-hidden bg-paper"
-            >
-              <button
-                onClick={() => {
-                  void playPageFlip();
-                  setOpenId(img.id);
-                }}
-                className="block w-full text-left"
+        <>
+          <ul ref={ref} className="mt-10 scroll-mt-6 columns-2 gap-4 sm:columns-3 xl:columns-4">
+            {visible.map((img) =>
+              img.locked ? (
+                // 읽을 수 없는 비밀 게시물: 이미지 대신 자물쇠 칸 (비밀번호가 있으면 여기서 연다)
+                <li key={img.id} data-card={img.id} className="mb-4 break-inside-avoid box-soft overflow-hidden bg-paper">
+                  <SecretGate kind="gallery" id={img.id} hasPassword={img.hasPassword} compact />
+                </li>
+              ) : (
+              // 반응 줄은 버튼 안에 넣을 수 없어서, 카드 모양은 바깥 칸에 두고 버튼과 반응 줄을 나란히 담는다.
+              <li
+                key={img.id}
+                data-card={img.id}
+                className="mb-4 break-inside-avoid box-soft box-soft-hover overflow-hidden bg-paper"
               >
-                <CardCover image={img} />
-                {(img.secret || img.caption || img.logs.length > 0 || img.tags.length > 0) && (
-                  <div className="px-3 py-2.5">
-                    {(img.secret || img.caption) && (
-                      <p className="line-clamp-2 text-[13px] leading-snug">
-                        {img.secret && <LockMark className="mr-1.5 text-muted" />}
-                        {img.caption}
-                      </p>
-                    )}
-                    {img.logs.length > 0 && (
-                      <p className="mt-0.5 truncate text-[11px] text-muted">
-                        {img.logs.map((l) => l.title ?? "무제").join(" · ")}
-                      </p>
-                    )}
-                    {img.tags.length > 0 && (
-                      <p className="mt-0.5 truncate text-[11px] text-muted">{img.tags.map((t) => `#${t.name}`).join(" ")}</p>
-                    )}
-                  </div>
-                )}
-              </button>
-              <ReactionBar
-                className="px-2 pt-0.5 pb-2"
-                reactions={img.reactions}
-                meId={meId}
-                onToggle={async (key) => {
-                  await toggleGalleryReaction(img.id, key).catch(() => undefined);
-                }}
-              />
-            </li>
-            ),
-          )}
-        </ul>
+                <button
+                  onClick={() => {
+                    void playPageFlip();
+                    setOpenId(img.id);
+                  }}
+                  className="block w-full text-left"
+                >
+                  <CardCover image={img} />
+                  {(img.secret || img.caption || img.logs.length > 0 || img.tags.length > 0) && (
+                    <div className="px-3 py-2.5">
+                      {(img.secret || img.caption) && (
+                        <p className="line-clamp-2 text-[13px] leading-snug">
+                          {img.secret && <LockMark className="mr-1.5 text-muted" />}
+                          {img.caption}
+                        </p>
+                      )}
+                      {img.logs.length > 0 && (
+                        <p className="mt-0.5 truncate text-[11px] text-muted">
+                          {img.logs.map((l) => l.title ?? "무제").join(" · ")}
+                        </p>
+                      )}
+                      {img.tags.length > 0 && (
+                        <p className="mt-0.5 truncate text-[11px] text-muted">{img.tags.map((t) => `#${t.name}`).join(" ")}</p>
+                      )}
+                    </div>
+                  )}
+                </button>
+                <ReactionBar
+                  className="px-2 pt-0.5 pb-2"
+                  reactions={img.reactions}
+                  meId={meId}
+                  onToggle={async (key) => {
+                    await toggleGalleryReaction(img.id, key).catch(() => undefined);
+                  }}
+                />
+              </li>
+              ),
+            )}
+          </ul>
+          {paged && pages > 1 && <Pager page={page} pages={pages} total={shown.length} onGo={goPage} />}
+        </>
       )}
 
       <GalleryViewer
@@ -278,6 +325,65 @@ function PlusIcon() {
   return (
     <svg aria-hidden viewBox="0 0 10 10" className="size-2.5" fill="none" stroke="currentColor" strokeWidth="1.6">
       <path d="M5 1v8M1 5h8" />
+    </svg>
+  );
+}
+
+/** 쪽 번호 줄. 이전·다음과 번호(가운데는 … 로 줄임). */
+function Pager({ page, pages, total, onGo }: { page: number; pages: number; total: number; onGo: (p: number) => void }) {
+  const from = (page - 1) * GALLERY_PAGE_SIZE + 1;
+  const to = Math.min(page * GALLERY_PAGE_SIZE, total);
+  const btn = "flex h-8 min-w-8 items-center justify-center rounded-full px-2.5 transition-colors disabled:opacity-30";
+  return (
+    <nav aria-label="갤러리 쪽" className="mt-8 flex flex-col items-center gap-2 text-[12px]">
+      <div className="flex flex-wrap items-center justify-center gap-1">
+        <button type="button" onClick={() => onGo(page - 1)} disabled={page <= 1} aria-label="이전 쪽" className={`${btn} text-muted enabled:hover:bg-wash enabled:hover:text-ink`}>
+          ‹
+        </button>
+        {pageNumbers(page, pages).map((p, i) =>
+          p === "…" ? (
+            <span key={`gap${i}`} className="px-1 text-muted">
+              …
+            </span>
+          ) : (
+            <button
+              key={p}
+              type="button"
+              onClick={() => onGo(p)}
+              aria-current={p === page ? "page" : undefined}
+              className={`${btn} tabular-nums ${p === page ? "bg-ink text-paper" : "hover:bg-wash"}`}
+            >
+              {p}
+            </button>
+          ),
+        )}
+        <button type="button" onClick={() => onGo(page + 1)} disabled={page >= pages} aria-label="다음 쪽" className={`${btn} text-muted enabled:hover:bg-wash enabled:hover:text-ink`}>
+          ›
+        </button>
+      </div>
+      <span className="text-[11px] text-muted tabular-nums">
+        {from}–{to} / {total}
+      </span>
+    </nav>
+  );
+}
+
+/** 겹친 두 장: 쪽으로 보기 */
+function PagesIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round">
+      <rect x="4.5" y="1.5" width="9" height="11" rx="1.5" />
+      <path d="M2.5 4.5v8.5a1.5 1.5 0 0 0 1.5 1.5h7.5" />
+    </svg>
+  );
+}
+
+/** 세로로 이어진 줄과 아래 화살표: 스크롤로 보기 */
+function ScrollIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2.5 2.5h11M2.5 6h11M2.5 9.5h6" />
+      <path d="M12 9v5.5M9.8 12.3l2.2 2.2 2.2-2.2" />
     </svg>
   );
 }

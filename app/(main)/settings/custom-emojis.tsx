@@ -112,6 +112,8 @@ type Draft = {
   url: string;
   name: string;
   category: string;
+  /** 크게 노출 */
+  big: boolean;
   uploading?: boolean;
   /** 서버가 돌려준 오류 */
   error?: string;
@@ -149,7 +151,7 @@ function AddEmojiForm({ categories, existingNames }: { categories: string[]; exi
       // 클립보드 그림은 이름이 모두 image.png 라 번호가 붙어 겹치지 않는다.
       const name = uniqueName(nameFromFile(f.name), taken);
       taken.add(name);
-      next.push({ key: crypto.randomUUID(), file: f, url: URL.createObjectURL(f), name, category });
+      next.push({ key: crypto.randomUUID(), file: f, url: URL.createObjectURL(f), name, category, big: false });
     }
     draftsRef.current = [...current, ...next];
     setDrafts(draftsRef.current);
@@ -218,6 +220,7 @@ function AddEmojiForm({ categories, existingNames }: { categories: string[]; exi
       data.set("image", d.file);
       data.set("name", d.name);
       data.set("category", d.category);
+      if (d.big) data.set("big", "on");
       let error: string | undefined;
       try {
         error = (await addCustomEmoji(data)).error;
@@ -332,8 +335,13 @@ function AddEmojiForm({ categories, existingNames }: { categories: string[]; exi
                       disabled={d.uploading}
                       className="field w-28"
                     />
+                    <BigCheckbox
+                      checked={d.big}
+                      onChange={(big) => patch(d.key, { big })}
+                      disabled={d.uploading}
+                    />
                   </div>
-                  <EmojiSizePreview src={d.url} name={d.name} />
+                  <EmojiSizePreview src={d.url} name={d.name} big={d.big} />
                   <Button size="sm" variant="subtle" className="ml-auto" onClick={() => remove(d.key)} disabled={d.uploading}>
                     빼기
                   </Button>
@@ -347,23 +355,52 @@ function AddEmojiForm({ categories, existingNames }: { categories: string[]; exi
   );
 }
 
-/** 작게 쓰일 때의 모습: 반응, 그리고 메모(작은 글)·로그(큰 글) 텍스트 내에 끼었을 때 */
-function EmojiSizePreview({ src, name }: { src: string; name: string }) {
+/** '크게 노출' 체크박스. 글 속과 반응에서 64x64 로 크게 보이게 한다(고르기 창에서는 그대로 작다). */
+function BigCheckbox({
+  checked,
+  onChange,
+  defaultChecked,
+  disabled,
+}: {
+  checked?: boolean;
+  onChange?: (checked: boolean) => void;
+  defaultChecked?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <label className="flex h-[38px] items-center gap-1.5 text-[12px] whitespace-nowrap" title="글 속과 반응에서 64x64 로 크게 보여요">
+      <input
+        type="checkbox"
+        name="big"
+        checked={checked}
+        defaultChecked={defaultChecked}
+        onChange={onChange && ((e) => onChange(e.target.checked))}
+        disabled={disabled}
+      />
+      크게 노출
+    </label>
+  );
+}
+
+/** 작게 쓰일 때의 모습: 반응, 그리고 메모(작은 글)·로그(큰 글) 텍스트 내에 끼었을 때. 크게 노출이면 반응·텍스트 내 모두 64x64 */
+function EmojiSizePreview({ src, name, big = false }: { src: string; name: string; big?: boolean }) {
   const token = `:${name}:`;
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2" aria-hidden>
       <span className="flex items-center gap-1.5">
         <span className="mr-0.5 text-[10px] text-muted">반응</span>
-        <CustomReactionPreview src={src} name={name} count={1} />
+        <CustomReactionPreview src={src} name={name} count={1} big={big} />
       </span>
       <span className="flex items-center gap-3">
         <span className="text-[10px] text-muted">텍스트 내</span>
         <span className="text-[12.5px] leading-[1.7] whitespace-nowrap text-ink">
-          좋아요 <InlineEmoji src={src} token={token} />
+          좋아요 <InlineEmoji src={src} token={token} big={big} />
         </span>
-        <span className="text-[15.5px] leading-[1.85] whitespace-nowrap text-ink">
-          좋아요 <InlineEmoji src={src} token={token} />
-        </span>
+        {!big && (
+          <span className="text-[15.5px] leading-[1.85] whitespace-nowrap text-ink">
+            좋아요 <InlineEmoji src={src} token={token} />
+          </span>
+        )}
       </span>
     </div>
   );
@@ -421,6 +458,7 @@ function EmojiRow({ emoji, mine, categories }: { emoji: CustomEmoji; mine: boole
             aria-label="분류"
             className="field w-32"
           />
+          <BigCheckbox defaultChecked={emoji.big} />
           <Button type="submit" size="sm" variant="solid" disabled={pending}>
             저장
           </Button>
@@ -431,11 +469,13 @@ function EmojiRow({ emoji, mine, categories }: { emoji: CustomEmoji; mine: boole
       ) : (
         <>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm">:{emoji.name}:</p>
+            <p className="truncate text-sm">
+              :{emoji.name}:{emoji.big && <span className="ml-1.5 text-[11px] text-muted">크게 노출</span>}
+            </p>
             <p className="text-[11px] text-muted">{emoji.createdByName ?? "알 수 없음"}</p>
           </div>
           <div className="hidden md:block">
-            <EmojiSizePreview src={customEmojiUrl(emoji.id)} name={emoji.name} />
+            <EmojiSizePreview src={customEmojiUrl(emoji.id)} name={emoji.name} big={emoji.big} />
           </div>
         </>
       )}
