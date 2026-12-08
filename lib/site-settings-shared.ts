@@ -2,6 +2,17 @@
   배포용: 사이트 주인이 Settings 에서 바꾸는 값. 서버(lib/site-settings.ts)와 설정 화면이 같이 쓴다.
 */
 import { DEFAULT_HOME, normalizeHome, type HomeDesign } from "./home-design";
+import { normalizeStickers, type Sticker } from "./stickers";
+import {
+  componentCss,
+  DEFAULT_LAYOUT,
+  hexColor,
+  layoutCss,
+  normalizeComponents,
+  normalizeLayout,
+  type ThemeComponents,
+  type ThemeLayout,
+} from "./theme-components";
 
 export type ThemeSettings = {
   /** 바탕색 */
@@ -13,9 +24,44 @@ export type ThemeSettings = {
    * 그 위의 글자는 바탕색·글자색 중 더 잘 읽히는 쪽으로 정한다 (pointText).
    */
   point: string | null;
-  /** 카드·버튼 모서리 */
-  corners: "round" | "square";
+  /** 직접 정한 세부 색 (테마 파일에서 온다). 없는 색은 바탕·글자색을 섞어 만든다. */
+  colors: Partial<Record<ThemeColorKey, string>>;
+  /** 모서리 둥글기(px). card: 카드·상자·입력칸 / button: 버튼·태그 (RADIUS_PILL 이면 알약 모양) */
+  radius: { card: number; button: number };
+  font: ThemeFont;
+  /** 컴포넌트마다 따로 정한 값 (Settings → 테마 세부 편집). 정하지 않은 값은 위의 기본 테마를 따른다. */
+  components: ThemeComponents;
+  /** 사이드바 위치 등 화면 배치 */
+  layout: ThemeLayout;
 };
+
+/** 테마 파일에서 직접 정할 수 있는 세부 색 → CSS 변수 */
+export const THEME_COLOR_VARS = {
+  inkSoft: "--color-ink-soft",
+  muted: "--color-muted",
+  line: "--color-line",
+  lineSoft: "--color-line-soft",
+  wash: "--color-wash",
+  danger: "--color-danger",
+  highlight: "--color-highlight",
+  onPoint: "--color-on-point",
+} as const;
+export type ThemeColorKey = keyof typeof THEME_COLOR_VARS;
+
+/** 고를 수 있는 글꼴. 프리텐다드만 사이트에 들어 있고, 나머지는 기기에 깔린 글꼴을 쓴다. */
+export const THEME_FONTS = [
+  { key: "pretendard", label: "프리텐다드", css: `var(--font-pretendard), "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif` },
+  { key: "system", label: "기기 기본 고딕", css: `system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif` },
+  { key: "serif", label: "명조", css: `"Noto Serif KR", "Nanum Myeongjo", AppleMyungjo, Batang, serif` },
+  // Settings 에서 올린 글꼴 (fontCss 의 @font-face). 안 올렸거나 없는 글자는 프리텐다드로 보인다.
+  { key: "custom", label: "올린 글꼴", css: `"site-font", var(--font-pretendard), "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif` },
+] as const;
+export type ThemeFont = (typeof THEME_FONTS)[number]["key"];
+
+export const RADIUS_CARD_MAX = 32;
+export const RADIUS_BUTTON_MAX = 24;
+/** 버튼 모서리를 이 값으로 두면 알약 모양 */
+export const RADIUS_PILL = 999;
 
 /**
  * 게시판 종류 (배포용, lib/spaces.ts 의 게시판마다 하나). 같은 종류의 게시판을 여러 개 만들 수 있다.
@@ -57,6 +103,8 @@ export type SiteSettings = {
    * 끄면(기본) 회원 로그인이나 방문자 코드가 있어야만 들어온다.
    */
   publicSite: boolean;
+  /** 화면 어디에든 붙이는 스티커 장식 (lib/stickers.ts) */
+  stickers: Sticker[];
 };
 
 export const SITE_TITLE_MAX = 40;
@@ -84,11 +132,21 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   homeName: "대제목",
   homeText: "Settings 에서 이 문구를 바꿀 수 있습니다.",
   homeSince: null,
-  theme: { paper: THEME_PRESETS[0].paper, ink: THEME_PRESETS[0].ink, point: null, corners: "round" },
+  theme: {
+    paper: THEME_PRESETS[0].paper,
+    ink: THEME_PRESETS[0].ink,
+    point: null,
+    colors: {},
+    radius: { card: 10, button: RADIUS_PILL },
+    font: "pretendard",
+    components: {},
+    layout: DEFAULT_LAYOUT,
+  },
   logoTint: true,
   home: DEFAULT_HOME,
   secretPosts: false,
   publicSite: false,
+  stickers: [],
 };
 
 
@@ -96,13 +154,89 @@ export const HEX_RE = /^#[0-9a-f]{6}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.normalize("NFC").trim().slice(0, max) : "");
+const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? v : {}) as Record<string, unknown>;
+
+const radius = (v: unknown, max: number, fallback: number) =>
+  typeof v === "number" && Number.isFinite(v) ? Math.min(Math.max(Math.round(v), 0), max) : fallback;
+
+/** 테마 값 검사. 예전 저장값(corners: "round" | "square")도 읽는다. */
+function normalizeTheme(raw: unknown): ThemeSettings {
+  const t = obj(raw);
+  const d = DEFAULT_SETTINGS.theme;
+  const colors: ThemeSettings["colors"] = {};
+  for (const [k, v] of Object.entries(obj(t.colors))) {
+    const c = hexColor(v);
+    if (c && k in THEME_COLOR_VARS) colors[k as ThemeColorKey] = c;
+  }
+  const r = obj(t.radius);
+  const square = t.corners === "square";
+  const button = radius(r.button, RADIUS_PILL, square ? 0 : d.radius.button);
+  return {
+    paper: hexColor(t.paper) ?? d.paper,
+    ink: hexColor(t.ink) ?? d.ink,
+    point: hexColor(t.point),
+    colors,
+    radius: {
+      card: radius(r.card, RADIUS_CARD_MAX, square ? 0 : d.radius.card),
+      button: button > RADIUS_BUTTON_MAX ? RADIUS_PILL : button,
+    },
+    font: THEME_FONTS.find((f) => f.key === t.font)?.key ?? d.font,
+    components: normalizeComponents(t.components),
+    layout: normalizeLayout(t.layout),
+  };
+}
+
+// ---------- 테마 파일 (JSON) ----------
+
+const THEME_FILE_FORMAT = "hope-to-eternity-theme";
+
+/**
+ * 테마를 파일로 내보낼 모양. colors 에 바탕·글자·포인트 색과 직접 정한 세부 색을 같이 담는다.
+ * 예: { "format": "hope-to-eternity-theme", "version": 1, "name": "밤바다",
+ *       "colors": { "paper": "#101826", "ink": "#e8ecf4", "point": "#7dd3fc" },
+ *       "radius": { "card": 14, "button": 999 }, "font": "pretendard",
+ *       "components": { "buttonSolid": { "bg": "#7dd3fc", "radius": 6 } }, "layout": { "nav": "top" } }
+ * components·layout 은 세부 편집에서 정한 것이 있을 때만 담는다.
+ */
+export function themeToFile(t: ThemeSettings, name: string) {
+  return {
+    format: THEME_FILE_FORMAT,
+    version: 1,
+    name,
+    colors: { paper: t.paper, ink: t.ink, ...(t.point ? { point: t.point } : {}), ...t.colors },
+    radius: t.radius,
+    font: t.font,
+    ...(Object.keys(t.components).length ? { components: t.components } : {}),
+    ...(JSON.stringify(t.layout) !== JSON.stringify(DEFAULT_LAYOUT) ? { layout: t.layout } : {}),
+  };
+}
+
+/** 테마 파일(JSON 글자)을 읽는다. 바탕·글자색은 꼭 있어야 하고, 모르는 항목은 무시한다. */
+export function themeFromFile(text: string): { theme: ThemeSettings } | { error: string } {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { error: "JSON 형식이 아닙니다." };
+  }
+  const f = obj(raw);
+  if (f.format !== undefined && f.format !== THEME_FILE_FORMAT) return { error: "이 사이트의 테마 파일이 아닙니다." };
+  const { paper, ink, point, ...rest } = obj(f.colors);
+  if (!hexColor(paper) || !hexColor(ink)) return { error: "colors 의 paper(바탕색)와 ink(글자색)를 #rrggbb 형식으로 적어 주세요." };
+  const bad = Object.entries(rest).find(([k, v]) => !(k in THEME_COLOR_VARS) || !hexColor(v));
+  if (bad) return { error: `colors.${bad[0]} 를 읽을 수 없습니다. (쓸 수 있는 색: ${Object.keys(THEME_COLOR_VARS).join(", ")})` };
+  if (point !== undefined && point !== null && !hexColor(point)) return { error: "colors.point 를 #rrggbb 형식으로 적어 주세요." };
+  if (f.font !== undefined && !THEME_FONTS.some((x) => x.key === f.font)) {
+    return { error: `font 는 ${THEME_FONTS.map((x) => x.key).join(", ")} 중 하나여야 합니다.` };
+  }
+  return {
+    theme: normalizeTheme({ paper, ink, point, colors: rest, radius: f.radius, font: f.font, components: f.components, layout: f.layout }),
+  };
+}
 
 /** DB·폼에서 온 값을 검사하고, 빈 값은 기본값으로 채운다. */
 export function normalizeSettings(raw: unknown): SiteSettings {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const t = (r.theme && typeof r.theme === "object" ? r.theme : {}) as Record<string, unknown>;
-  const hex = (v: unknown, fallback: string) =>
-    typeof v === "string" && HEX_RE.test(v.toLowerCase()) ? v.toLowerCase() : fallback;
   const since = typeof r.homeSince === "string" && DATE_RE.test(r.homeSince) ? r.homeSince : null;
   return {
     title: str(r.title, SITE_TITLE_MAX) || DEFAULT_SETTINGS.title,
@@ -112,16 +246,12 @@ export function normalizeSettings(raw: unknown): SiteSettings {
       (typeof r.homeText === "string" ? r.homeText.normalize("NFC").replace(/\r\n/g, "\n").trim().slice(0, HOME_TEXT_MAX) : "") ||
       DEFAULT_SETTINGS.homeText,
     homeSince: since,
-    theme: {
-      paper: hex(t.paper, DEFAULT_SETTINGS.theme.paper),
-      ink: hex(t.ink, DEFAULT_SETTINGS.theme.ink),
-      point: hex(t.point, "") || null,
-      corners: t.corners === "square" ? "square" : "round",
-    },
+    theme: normalizeTheme(r.theme),
     logoTint: r.logoTint !== false,
     home: normalizeHome(r.home),
     secretPosts: r.secretPosts === true,
     publicSite: r.publicSite === true,
+    stickers: normalizeStickers(r.stickers),
   };
 }
 
@@ -160,6 +290,8 @@ export function pointText(t: ThemeSettings) {
 export function themeVars(t: ThemeSettings): Record<string, string> {
   const dark = luminance(t.paper) < 0.2;
   const mix = (pct: number) => `color-mix(in oklab, ${t.ink} ${pct}%, ${t.paper})`;
+  // 테마 파일에서 직접 정한 색은 섞어 만든 색 대신 쓴다. 키 목록은 늘 같다 (미리 보기에서 걷어 낼 때 쓴다).
+  const own = Object.fromEntries(Object.entries(t.colors).map(([k, v]) => [THEME_COLOR_VARS[k as ThemeColorKey], v]));
   return {
     "color-scheme": dark ? "dark" : "light",
     "--color-paper": t.paper,
@@ -179,8 +311,10 @@ export function themeVars(t: ThemeSettings): Record<string, string> {
     "--color-highlight": t.point
       ? `color-mix(in oklab, ${t.point} ${dark ? 34 : 40}%, ${t.paper})`
       : `color-mix(in oklab, #facc15 ${dark ? 38 : 55}%, ${t.paper})`,
-    "--theme-radius": t.corners === "round" ? "10px" : "0px",
-    "--theme-radius-btn": t.corners === "round" ? "999px" : "0px",
+    ...own,
+    "--theme-radius": `${t.radius.card}px`,
+    "--theme-radius-btn": `${t.radius.button}px`,
+    "--font-sans": THEME_FONTS.find((f) => f.key === t.font)!.css,
   };
 }
 
@@ -204,10 +338,21 @@ export function logoCss(logoVersion: number | null, tint: boolean) {
 `;
 }
 
+/** 올린 글꼴. 테마에서 "올린 글꼴"을 고르면 이 이름("site-font")을 쓴다. */
+export function fontCss(fontVersion: number | null) {
+  if (!fontVersion) return "";
+  return `@font-face {
+  font-family: "site-font";
+  src: url(/site-font?v=${fontVersion});
+  font-display: swap;
+}
+`;
+}
+
 export function themeCss(t: ThemeSettings) {
   const body = Object.entries(themeVars(t))
     .map(([k, v]) => `  ${k}: ${v};`)
     .join("\n");
   // html:root 는 app/theme.css 의 :root 보다 우선한다 (스타일시트 순서와 상관없이)
-  return `html:root {\n${body}\n}\n`;
+  return `html:root {\n${body}\n}\n` + componentCss(t.components, "html:root") + layoutCss(t.layout);
 }

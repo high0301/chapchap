@@ -7,7 +7,8 @@ import { PageShell } from "@/app/components/page-shell";
 import { CustomEmojis } from "./custom-emojis";
 import { signupCode, signupCodeFromEnv } from "@/lib/site-secrets";
 import { InviteCode } from "./invite-code";
-import { getSiteSettings } from "@/lib/site-settings";
+import { getSiteSettings, menuIconVersions, pageBgVersions } from "@/lib/site-settings";
+import { pageBgKey } from "@/lib/home-design";
 import { getVisitorSettings } from "@/lib/visitor";
 import { sql } from "@/lib/db";
 import { PublicSiteSettings } from "./public-site-settings";
@@ -62,13 +63,15 @@ async function Tabs({ searchParams }: { searchParams: Promise<Record<string, str
 
 async function CommonSettings() {
   const user = await requireUser();
-  const [emojis, code, site, spaces, counts, visitor] = await Promise.all([
+  const [emojis, code, site, spaces, counts, visitor, icons, pageBgs] = await Promise.all([
     listCustomEmojis(),
     signupCode(),
     getSiteSettings(),
     listSpaces(),
     spaceItemCounts(),
     getVisitorSettings(),
+    menuIconVersions(),
+    pageBgVersions(),
   ]);
   return (
     <>
@@ -79,9 +82,15 @@ async function CommonSettings() {
         bgVersion={site.homeBgVersion}
         imageVersion={site.homeImageVersion}
         mainText={{ name: site.homeName, text: site.homeText, since: site.homeSince }}
+        pages={[
+          { key: pageBgKey.home, label: "홈" },
+          ...spaces.map((sp) => ({ key: pageBgKey.space(sp.id), label: spaceName(sp) + (sp.hidden ? " (숨김)" : "") })),
+          { key: pageBgKey.other, label: "그 밖의 페이지 (캐릭터·설정 등)" },
+        ]}
+        pageBgVersions={pageBgs}
       />
       <LogoSettings version={site.logoVersion} tint={site.logoTint} />
-      <MenuSettings spaces={spaces.map((sp) => ({ ...sp, count: counts.get(sp.id) ?? 0 }))} />
+      <MenuSettings spaces={spaces.map((sp) => ({ ...sp, count: counts.get(sp.id) ?? 0 }))} icons={Object.fromEntries(icons)} />
       <InviteCode code={code} fromEnv={signupCodeFromEnv()} />
       <PublicSiteSettings initial={site.publicSite} />
       <VisitorSettingsForm

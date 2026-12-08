@@ -27,10 +27,11 @@ export function cellStyle(b: Pick<HomeBlock, "x" | "y" | "w" | "h">): CSSPropert
   return { "--x": b.x, "--y": b.y, "--w": b.w, "--h": b.h } as CSSProperties;
 }
 
-/** 그리드 틀 */
+/** 그리드 틀. 데스크톱 칸 수는 gridStyle 의 --cols (Settings → Home) */
 export const GRID_CLASS =
-  "grid grid-flow-row-dense grid-cols-2 md:grid-cols-4 [&>*]:[grid-column:span_min(var(--w),2)] [&>*]:[grid-row:span_var(--h)] md:[&>*]:[grid-column:var(--x)/span_var(--w)] md:[&>*]:[grid-row:var(--y)/span_var(--h)]";
-export const gridStyle: CSSProperties = { gridAutoRows: `${HOME_ROW_PX}px`, gap: `${HOME_GAP_PX}px` };
+  "grid grid-flow-row-dense grid-cols-2 md:grid-cols-[repeat(var(--cols),minmax(0,1fr))] [&>*]:[grid-column:span_min(var(--w),2)] [&>*]:[grid-row:span_var(--h)] md:[&>*]:[grid-column:var(--x)/span_var(--w)] md:[&>*]:[grid-row:var(--y)/span_var(--h)]";
+export const gridStyle = (cols: number) =>
+  ({ "--cols": cols, gridAutoRows: `${HOME_ROW_PX}px`, gap: `${HOME_GAP_PX}px` }) as CSSProperties;
 
 export const blockImageUrl = (b: { id: string; imageV: number | null }) =>
   b.imageV ? `/site-asset/${blockAssetKey(b.id)}?v=${b.imageV}` : null;
@@ -43,15 +44,28 @@ const COL: Record<HomeVAlign, string> = { top: "justify-start", center: "justify
 /** 세로 정렬 (flex-row 안의 items) */
 const ITEMS: Record<HomeVAlign, string> = { top: "items-start", center: "items-center", bottom: "items-end" };
 
+/**
+ * 카드 틀(테두리·그림자). 켜면 테마(카드·상자)가 정한 모양을 쓰고, 끄면 테마 값보다 앞서도록 inline 으로 지운다.
+ * 테두리를 켰는데 테마가 테두리를 안 정했으면 옅은 선 1px (border-line-soft 는 레이어 안이라 테마 값이 있으면 테마가 이긴다).
+ */
+function frame(b: Pick<HomeBlock, "border" | "shadow">) {
+  return {
+    className: b.border ? "border border-line-soft" : undefined,
+    style: { ...(!b.border && { borderWidth: 0 }), ...(!b.shadow && { boxShadow: "none" }) } as CSSProperties,
+  };
+}
+
 /** 카드 내용. 카드 높이가 정해져 있어 넘치는 글은 아래가 흐리게 잘린다. main: 메인 카드 내용 */
 export function BlockCard({ block, main, className }: { block: HomeBlock; main: MainContent; className?: string }) {
-  const box = cn("box-soft relative h-full overflow-hidden rounded-2xl bg-paper", className);
+  const f = frame(block);
+  const box = cn("box-soft relative h-full overflow-hidden rounded-2xl bg-paper", f.className, className);
+  const style = f.style;
   switch (block.type) {
     case "main":
-      return <MainCard main={main} box={box} align={block.align} valign={block.valign} />;
+      return <MainCard main={main} box={box} style={style} frameClass={f.className} align={block.align} valign={block.valign} />;
     case "text":
       return (
-        <section className={cn(box, "flex flex-col p-5", COL[block.valign], TEXT[block.align])}>
+        <section className={cn(box, "flex flex-col p-5", COL[block.valign], TEXT[block.align])} style={style}>
           {block.title && <h2 className="mb-2 text-[14px] font-semibold">{block.title}</h2>}
           <Body text={block.body} />
           <Fade />
@@ -59,7 +73,7 @@ export function BlockCard({ block, main, className }: { block: HomeBlock; main: 
       );
     case "links":
       return (
-        <section className={cn(box, "flex flex-col p-5", COL[block.valign], TEXT[block.align])}>
+        <section className={cn(box, "flex flex-col p-5", COL[block.valign], TEXT[block.align])} style={style}>
           {block.title && <h2 className="mb-3 text-[14px] font-semibold">{block.title}</h2>}
           <div className={cn("flex flex-wrap gap-2", ROW[block.align])}>
             {block.links.length === 0 && <p className="text-sm text-muted">링크를 더해 주세요.</p>}
@@ -81,7 +95,7 @@ export function BlockCard({ block, main, className }: { block: HomeBlock; main: 
     case "image": {
       const src = blockImageUrl(block);
       return (
-        <figure className={box}>
+        <figure className={box} style={style}>
           <Img src={src} />
           {block.caption && (
             <figcaption
@@ -102,7 +116,7 @@ export function BlockCard({ block, main, className }: { block: HomeBlock; main: 
     case "imageText": {
       const src = blockImageUrl(block);
       return (
-        <section className={cn(box, "flex flex-col")}>
+        <section className={cn(box, "flex flex-col")} style={style}>
           <div className="min-h-0 flex-[1.4]">
             <Img src={src} />
           </div>
@@ -118,7 +132,22 @@ export function BlockCard({ block, main, className }: { block: HomeBlock; main: 
 }
 
 /** 메인 카드: 모양(layout)에 따라 대표 이미지와 대제목·문구·날짜 세기를 놓는다 */
-function MainCard({ main, box, align, valign }: { main: MainContent; box: string; align: HomeAlign; valign: HomeVAlign }) {
+function MainCard({
+  main,
+  box,
+  style,
+  frameClass,
+  align,
+  valign,
+}: {
+  main: MainContent;
+  box: string;
+  /** 카드 틀(테두리·그림자) inline 값 / 테두리를 켰을 때의 클래스 */
+  style: CSSProperties;
+  frameClass: string | undefined;
+  align: HomeAlign;
+  valign: HomeVAlign;
+}) {
   const heading = (big?: boolean) => (
     <div className={cn("min-w-0", TEXT[align])}>
       <h1
@@ -139,12 +168,15 @@ function MainCard({ main, box, align, valign }: { main: MainContent; box: string
   );
   switch (main.layout) {
     case "hero":
-      // 상자 없이 큰 제목, 대표 이미지는 오른쪽
+      // 상자 없이 큰 제목, 대표 이미지는 오른쪽 (틀은 대표 이미지 상자에 건다)
       return (
         <section className={cn("relative flex h-full gap-6 overflow-hidden", ITEMS[valign])}>
           <div className="min-w-0 flex-1">{heading(true)}</div>
           {main.image && (
-            <div className="box-soft hidden h-full w-2/5 self-stretch shrink-0 overflow-hidden rounded-2xl sm:block">
+            <div
+              className={cn("box-soft hidden h-full w-2/5 self-stretch shrink-0 overflow-hidden rounded-2xl sm:block", frameClass)}
+              style={style}
+            >
               <Img src={main.image} />
             </div>
           )}
@@ -152,7 +184,7 @@ function MainCard({ main, box, align, valign }: { main: MainContent; box: string
       );
     case "split":
       return (
-        <section className={cn(box, "flex")}>
+        <section className={cn(box, "flex")} style={style}>
           {main.image && (
             <div className="h-full w-1/2 shrink-0">
               <Img src={main.image} />
@@ -166,7 +198,7 @@ function MainCard({ main, box, align, valign }: { main: MainContent; box: string
       );
     default:
       return (
-        <section className={cn(box, "flex flex-col")}>
+        <section className={cn(box, "flex flex-col")} style={style}>
           {main.image && (
             <div className="min-h-0 flex-1">
               <Img src={main.image} />

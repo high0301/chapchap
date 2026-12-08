@@ -26,7 +26,10 @@ export type HomeBlockType = (typeof HOME_BLOCK_TYPES)[number]["key"];
  * x: 시작 칸(1~4), y: 시작 줄(1~), w: 차지하는 칸 수(1~4), h: 차지하는 줄 수(1~4).
  * 데스크톱은 x·y 자리에 그대로 놓는다(빈자리도 남는다). 휴대폰(2칸)은 위→아래, 왼쪽→오른쪽 순서대로 채운다.
  */
+/** 데스크톱 칸 수 기본값과 고를 수 있는 범위 (Settings → Home 에서 정한다, HomeDesign.gridCols) */
 export const HOME_GRID_COLS = 4;
+export const HOME_GRID_COLS_MIN = 2;
+export const HOME_GRID_COLS_MAX = 6;
 export const HOME_GRID_ROWS_MAX = 4;
 /** 그리드 줄 수 상한 (카드 16개 × 높이 4줄) */
 export const HOME_GRID_Y_MAX = 64;
@@ -52,9 +55,18 @@ export type HomeLink = { label: string; url: string };
 type Size = { w: number; h: number };
 type Pos = { x: number; y: number };
 type Align = { align: HomeAlign; valign: HomeVAlign };
+/**
+ * 카드 틀: 테두리·그림자를 카드마다 켜고 끈다.
+ * 테두리를 켜면 테마 세부 편집의 카드·상자 테두리(색·두께)를, 정하지 않았으면 옅은 선 1px 을 쓴다.
+ * 그림자를 켜면 테마의 카드 그림자를 쓴다.
+ */
+type Frame = { border: boolean; shadow: boolean };
+/** 예전 모양 그대로: 테두리 없이 그림자만 */
+export const DEFAULT_FRAME: Frame = { border: false, shadow: true };
 export type HomeBlock = Size &
   Pos &
   Align &
+  Frame &
   (
     | { id: string; type: "main" }
     | { id: string; type: "text"; title: string; body: string }
@@ -70,8 +82,41 @@ export type HomeDesign = {
   bgBlur: number;
   /** 배경 위에 바탕색을 덮는 정도 (%, 0~90). 높을수록 글이 또렷하다. */
   bgDim: number;
+  /** 배경 이미지를 어디에 깔지 (BG_SCOPES) */
+  bgScope: BgScope;
+  /** 페이지별 설정일 때 페이지마다 고른 배경 (키: pageBgKey). 없는 페이지는 defaultPageBg 를 따른다. */
+  bgPages: Record<string, PageBg>;
+  /** 데스크톱 그리드 칸 수 (HOME_GRID_COLS_MIN~MAX). 휴대폰은 늘 2칸. */
+  gridCols: number;
   blocks: HomeBlock[];
 };
+
+/** 배경 이미지 적용 범위 */
+export const BG_SCOPES = [
+  { key: "home", name: "메인에만", desc: "홈 화면에만 배경을 깝니다." },
+  { key: "all", name: "페이지 전체", desc: "모든 페이지에 같은 배경을 깝니다." },
+  { key: "pages", name: "페이지별 설정", desc: "페이지마다 배경을 끄거나 다른 이미지를 고릅니다." },
+] as const;
+export type BgScope = (typeof BG_SCOPES)[number]["key"];
+
+/** 페이지별 배경: 없음 / 위의 배경 이미지 / 그 페이지에만 따로 올린 이미지 */
+export const PAGE_BGS = [
+  { key: "none", name: "없음" },
+  { key: "common", name: "기본 배경" },
+  { key: "own", name: "따로 올리기" },
+] as const;
+export type PageBg = (typeof PAGE_BGS)[number]["key"];
+
+/**
+ * 배경을 따로 고르는 페이지의 키: 홈(home), 게시판마다(s<게시판 id>), 그 밖의 페이지(other: 캐릭터·설정 등).
+ * 따로 올린 이미지는 site_assets 의 page_bg_<키> 에 둔다.
+ */
+export const pageBgKey = { home: "home", other: "other", space: (id: number) => `s${id}` } as const;
+export const PAGE_BG_KEY_RE = /^(home|other|s[1-9][0-9]{0,8})$/;
+export const pageBgAssetKey = (page: string) => `page_bg_${page}`;
+/** 페이지별 설정에서 아직 고르지 않은 페이지: 홈은 기본 배경, 나머지는 없음 (메인에만과 같은 모양에서 시작) */
+export const defaultPageBg = (page: string): PageBg => (page === pageBgKey.home ? "common" : "none");
+const PAGE_BG_MAX = 200;
 
 export const HOME_BLOCKS_MAX = 16;
 export const HOME_BLOCK_TITLE_MAX = 40;
@@ -102,8 +147,8 @@ export const DEFAULT_ALIGN: Record<HomeBlockType, Align> = {
   links: { align: "left", valign: "top" },
 };
 
-export const MAIN_BLOCK: HomeBlock = { id: "main", type: "main", x: 1, y: 1, w: 4, h: 3, ...DEFAULT_ALIGN.main };
-export const DEFAULT_HOME: HomeDesign = { layout: "card", bgBlur: 4, bgDim: 70, blocks: [MAIN_BLOCK] };
+export const MAIN_BLOCK: HomeBlock = { id: "main", type: "main", x: 1, y: 1, w: 4, h: 3, ...DEFAULT_ALIGN.main, ...DEFAULT_FRAME };
+export const DEFAULT_HOME: HomeDesign = { layout: "card", bgBlur: 4, bgDim: 70, bgScope: "home", bgPages: {}, gridCols: HOME_GRID_COLS, blocks: [MAIN_BLOCK] };
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.normalize("NFC").trim().slice(0, max) : "");
 const multi = (v: unknown, max: number) =>
@@ -123,10 +168,38 @@ export function safeHomeUrl(raw: unknown): string | null {
   }
 }
 
+function normalizePageBgs(raw: unknown): Record<string, PageBg> {
+  const out: Record<string, PageBg> = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw).slice(0, PAGE_BG_MAX)) {
+    const bg = PAGE_BGS.find((x) => x.key === v)?.key;
+    if (PAGE_BG_KEY_RE.test(k) && bg) out[k] = bg;
+  }
+  return out;
+}
+
+/**
+ * 이 페이지에 깔 배경 이미지 주소 (없으면 null).
+ * common: 기본 배경 주소, own: 페이지 키 → 따로 올린 이미지 주소
+ */
+export function resolvePageBg(design: HomeDesign, page: string, common: string | null, own: Record<string, string>): string | null {
+  switch (design.bgScope) {
+    case "home":
+      return page === pageBgKey.home ? common : null;
+    case "all":
+      return common;
+    case "pages": {
+      const bg = design.bgPages[page] ?? defaultPageBg(page);
+      return bg === "common" ? common : bg === "own" ? (own[page] ?? null) : null;
+    }
+  }
+}
+
 /** DB·폼에서 온 값을 검사하고 고친다. 알 수 없는 종류(예전의 공지·최근 로그 등)는 뺀다. */
 export function normalizeHome(raw: unknown): HomeDesign {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const layout = HOME_LAYOUTS.find((l) => l.key === r.layout)?.key ?? DEFAULT_HOME.layout;
+  const cols = clamp(r.gridCols, HOME_GRID_COLS_MIN, HOME_GRID_COLS_MAX, DEFAULT_HOME.gridCols);
   const seen = new Set<string>();
   const blocks: HomeBlock[] = [];
   for (const b of Array.isArray(r.blocks) ? r.blocks.slice(0, HOME_BLOCKS_MAX) : []) {
@@ -137,13 +210,15 @@ export function normalizeHome(raw: unknown): HomeDesign {
     if (!id || !type) continue;
     seen.add(id);
     const size = {
-      w: clamp(x.w, 1, HOME_GRID_COLS, DEFAULT_SIZE[type].w),
+      w: clamp(x.w, 1, cols, Math.min(DEFAULT_SIZE[type].w, cols)),
       h: clamp(x.h, 1, HOME_GRID_ROWS_MAX, DEFAULT_SIZE[type].h),
       // 자리가 없으면(예전 설정) 0 으로 두고 아래 placeAll 이 빈자리에 놓는다
-      x: clamp(x.x, 0, HOME_GRID_COLS, 0),
+      x: clamp(x.x, 0, cols, 0),
       y: clamp(x.y, 0, HOME_GRID_Y_MAX, 0),
       align: HOME_ALIGNS.find((a) => a.key === x.align)?.key ?? DEFAULT_ALIGN[type].align,
       valign: HOME_VALIGNS.find((a) => a.key === x.valign)?.key ?? DEFAULT_ALIGN[type].valign,
+      border: typeof x.border === "boolean" ? x.border : DEFAULT_FRAME.border,
+      shadow: typeof x.shadow === "boolean" ? x.shadow : DEFAULT_FRAME.shadow,
     };
     switch (type) {
       case "main":
@@ -185,7 +260,10 @@ export function normalizeHome(raw: unknown): HomeDesign {
     layout,
     bgBlur: clamp(r.bgBlur, 0, 24, DEFAULT_HOME.bgBlur),
     bgDim: clamp(r.bgDim, 0, 90, DEFAULT_HOME.bgDim),
-    blocks: placeAll(blocks),
+    bgScope: BG_SCOPES.find((x) => x.key === r.bgScope)?.key ?? DEFAULT_HOME.bgScope,
+    bgPages: normalizePageBgs(r.bgPages),
+    gridCols: cols,
+    blocks: placeAll(blocks, cols),
   };
 }
 
@@ -196,44 +274,56 @@ const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y
 /** 위→아래, 왼쪽→오른쪽 순서 (휴대폰 배치·탭 순서가 이 순서를 따른다) */
 export const byPosition = <T extends Pos>(list: T[]) => [...list].sort((a, b) => a.y - b.y || a.x - b.x);
 /** 폭에 맞게 시작 칸을 당긴다 */
-const fitX = (x: number, w: number) => Math.min(Math.max(1, x), HOME_GRID_COLS - w + 1);
+const fitX = (x: number, w: number, cols: number) => Math.min(Math.max(1, x), cols - w + 1);
+/** 카드 폭이 칸 수를 넘지 않게 */
+const fitW = (w: number, cols: number) => Math.min(Math.max(1, w), cols);
 
-/** placed 와 겹치지 않는 가장 위·왼쪽 빈자리 */
-function firstFree(placed: Rect[], w: number, h: number): Pos {
+/** placed 와 겹치지 않는 가장 위·왼쪽 빈자리 (w 는 cols 이하여야 한다) */
+function firstFree(placed: Rect[], w: number, h: number, cols: number): Pos {
   for (let y = 1; ; y++) {
-    for (let x = 1; x <= HOME_GRID_COLS - w + 1; x++) {
+    for (let x = 1; x <= cols - w + 1; x++) {
       if (!placed.some((p) => overlaps(p, { x, y, w, h }))) return { x, y };
     }
   }
 }
 
 /** 자리가 맞는 카드는 그대로, 자리가 없거나 겹치는 카드는 빈자리에 놓는다 (불러올 때) */
-export function placeAll<T extends HomeBlock>(list: T[]): T[] {
+export function placeAll<T extends HomeBlock>(list: T[], cols: number): T[] {
   const placed: T[] = [];
   const rest: T[] = [];
   for (const b of list) {
-    const r = { ...b, x: b.x ? fitX(b.x, b.w) : 0 };
+    const w = fitW(b.w, cols);
+    const r = { ...b, w, x: b.x ? fitX(b.x, w, cols) : 0 };
     if (r.x && r.y && !placed.some((p) => overlaps(p, r))) placed.push(r);
     else rest.push(r);
   }
-  for (const b of rest) placed.push({ ...b, ...firstFree(placed, b.w, b.h) });
+  for (const b of rest) placed.push({ ...b, ...firstFree(placed, b.w, b.h, cols) });
   return byPosition(placed);
 }
 
 /** 새 카드를 가장 위·왼쪽 빈자리에 더한다 */
-export function addBlock(list: HomeBlock[], b: HomeBlock): HomeBlock[] {
-  return byPosition([...list, { ...b, ...firstFree(list, b.w, b.h) }]);
+export function addBlock(list: HomeBlock[], b: HomeBlock, cols: number): HomeBlock[] {
+  const w = fitW(b.w, cols);
+  return byPosition([...list, { ...b, w, ...firstFree(list, w, b.h, cols) }]);
+}
+
+/**
+ * 칸 수를 바꾼다: 넓어지면 그대로 두고, 좁아지면 넘치는 카드의 폭을 줄이고 자리가 없는 카드는 빈자리로 옮긴다.
+ * 위쪽 카드부터 자리를 잡으므로 대체로 위아래 순서가 유지된다.
+ */
+export function resizeGrid(list: HomeBlock[], cols: number): HomeBlock[] {
+  return placeAll(byPosition(list), cols);
 }
 
 /**
  * 카드 하나를 자리·크기 r 로 옮긴다. 겹치는 카드는 그 아래로 밀어낸다(연쇄로).
  * 빈자리를 당겨 채우지는 않는다 — 놓은 자리 그대로 둔다.
  */
-export function moveBlock(list: HomeBlock[], id: string, r: Partial<Rect>): HomeBlock[] {
+export function moveBlock(list: HomeBlock[], id: string, r: Partial<Rect>, cols: number): HomeBlock[] {
   const cur = list.find((b) => b.id === id);
   if (!cur) return list;
-  const w = r.w ?? cur.w;
-  const moved = { ...cur, w, h: r.h ?? cur.h, x: fitX(r.x ?? cur.x, w), y: Math.max(1, r.y ?? cur.y) } as HomeBlock;
+  const w = fitW(r.w ?? cur.w, cols);
+  const moved = { ...cur, w, h: r.h ?? cur.h, x: fitX(r.x ?? cur.x, w, cols), y: Math.max(1, r.y ?? cur.y) } as HomeBlock;
   const placed: HomeBlock[] = [moved];
   for (const o of byPosition(list.filter((b) => b.id !== id))) {
     const b = { ...o };

@@ -35,6 +35,8 @@ export function buttonClass({ variant = "outline", size = "lg", className }: Sty
     buttonVariants({ variant: v.variant, size: SIZES[size] }),
     "rounded-[var(--theme-radius-btn)] aria-busy:disabled:opacity-100",
     v.extra,
+    // 테마 세부 편집(lib/theme-components.ts)이 종류·크기별로 고르는 이름
+    `theme-btn-${variant} theme-btn-${size}`,
     className,
   );
 }

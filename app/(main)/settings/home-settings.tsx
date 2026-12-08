@@ -6,11 +6,24 @@ import { Button } from "@/app/components/button";
 import { Spinner } from "@/app/components/spinner";
 import { FieldHint, FieldLabel } from "@/app/components/field";
 import { cn } from "@/lib/utils";
-import { blockAssetKey, HOME_LAYOUTS, type HomeDesign } from "@/lib/home-design";
+import {
+  BG_SCOPES,
+  blockAssetKey,
+  resizeGrid,
+  defaultPageBg,
+  HOME_LAYOUTS,
+  PAGE_BGS,
+  pageBgAssetKey,
+  type HomeDesign,
+  type PageBg,
+} from "@/lib/home-design";
 import { HomeGridEditor } from "./home-grid-editor";
 import { removeHomeImage, saveHome, uploadHomeImage } from "./site-actions";
 
-type ImageKey = "home_bg" | "home_image";
+/** home_bg·home_image, 또는 페이지별 배경 page_bg_<페이지 키> */
+type ImageKey = string;
+/** 페이지별 배경을 고를 페이지 (키: lib/home-design.ts pageBgKey) */
+export type BgPage = { key: string; label: string };
 
 /** 홈 화면 꾸미기 (배포용): 레이아웃, 배경·대표 이미지, 카드 그리드 */
 export function HomeSettings({
@@ -18,16 +31,26 @@ export function HomeSettings({
   bgVersion,
   imageVersion,
   mainText,
+  pages,
+  pageBgVersions,
 }: {
   initial: HomeDesign;
   /** 메인 카드 미리보기용 (Settings → Site 의 값) */
   mainText: { name: string; text: string; since: string | null };
   bgVersion: number | null;
   imageVersion: number | null;
+  pages: BgPage[];
+  /** 페이지별로 따로 올린 배경 이미지 버전 (키: 페이지 키) */
+  pageBgVersions: Record<string, number>;
 }) {
   const [design, setDesign] = useState(initial);
   const [saved, setSaved] = useState(() => JSON.stringify(initial));
-  const [versions, setVersions] = useState<Record<ImageKey, number | null>>({ home_bg: bgVersion, home_image: imageVersion });
+  const [versions, setVersions] = useState<Record<ImageKey, number | null>>(() => ({
+    home_bg: bgVersion,
+    home_image: imageVersion,
+    ...Object.fromEntries(Object.entries(pageBgVersions).map(([k, v]) => [pageBgAssetKey(k), v])),
+  }));
+  const imageSrc = (key: ImageKey) => (versions[key] ? `/site-asset/${key}?v=${versions[key]}` : null);
   const [message, setMessage] = useState<{ ok?: boolean; text: string }>();
   const [pending, start] = useTransition();
   const dirty = JSON.stringify(design) !== saved;
@@ -114,7 +137,7 @@ export function HomeSettings({
       <div className="mt-10 grid gap-6 md:grid-cols-2">
         <ImagePicker
           label="배경 이미지"
-          hint="홈 전체에 흐리게 깔립니다. 가로로 넓은 사진이 잘 어울립니다."
+          hint="아래 적용 범위에 따라 흐리게 깔립니다. 가로로 넓은 사진이 잘 어울립니다."
           src={versions.home_bg ? `/site-asset/home_bg?v=${versions.home_bg}` : null}
           pending={pending}
           onPick={(f) => upload("home_bg", f)}
@@ -129,7 +152,66 @@ export function HomeSettings({
           onRemove={() => remove("home_image")}
         />
       </div>
-      {versions.home_bg && (
+
+      {/* 배경 적용 범위 */}
+      <div className="mt-8">
+        <FieldLabel>배경 적용 범위</FieldLabel>
+        <div role="radiogroup" aria-label="배경 적용 범위" className="mt-3 grid gap-3 sm:grid-cols-3">
+          {BG_SCOPES.map((b) => (
+            <button
+              key={b.key}
+              type="button"
+              role="radio"
+              aria-checked={design.bgScope === b.key}
+              onClick={() => set({ bgScope: b.key })}
+              className={cn(
+                "box-soft rounded-xl bg-paper p-3 text-left transition-shadow",
+                design.bgScope === b.key ? "ring-2 ring-ink" : "hover:ring-2 hover:ring-line-soft",
+              )}
+            >
+              <p className="text-sm font-medium">{b.name}</p>
+              <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted">{b.desc}</p>
+            </button>
+          ))}
+        </div>
+        {design.bgScope !== "pages" && !versions.home_bg && (
+          <FieldHint>배경 이미지를 올려야 보입니다.</FieldHint>
+        )}
+      </div>
+
+      {design.bgScope === "pages" && (
+        <ul className="mt-5 divide-y divide-line rounded-xl border border-line">
+          {pages.map((p) => {
+            const bg = design.bgPages[p.key] ?? defaultPageBg(p.key);
+            const assetKey = pageBgAssetKey(p.key);
+            return (
+              <li key={p.key} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3">
+                <span className="min-w-0 flex-1 truncate text-sm">{p.label}</span>
+                <PageBgChoice
+                  label={p.label}
+                  value={bg}
+                  onChange={(v) => set({ bgPages: { ...design.bgPages, [p.key]: v } })}
+                />
+                {bg === "common" && !versions.home_bg && <span className="w-full text-xs text-muted">위의 배경 이미지를 올려야 보입니다.</span>}
+                {bg === "own" && (
+                  <div className="w-full">
+                    <ImagePicker
+                      label={`${p.label} 배경`}
+                      hint="이 페이지에만 깔립니다. 흐림·가리기는 아래 값을 같이 씁니다."
+                      src={imageSrc(assetKey)}
+                      pending={pending}
+                      onPick={(f) => upload(assetKey, f)}
+                      onRemove={() => remove(assetKey)}
+                    />
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {hasAnyBg(design, versions) && (
         <div className="mt-6 grid gap-6 md:grid-cols-2">
           <Slider label="배경 흐림" value={design.bgBlur} min={0} max={24} unit="px" onChange={(v) => set({ bgBlur: v })} />
           <Slider
@@ -147,6 +229,8 @@ export function HomeSettings({
       {/* 카드 그리드 */}
       <HomeGridEditor
         blocks={design.blocks}
+        cols={design.gridCols}
+        onColsChange={(gridCols) => set({ gridCols, blocks: resizeGrid(design.blocks, gridCols) })}
         main={{
           ...mainText,
           layout: design.layout,
@@ -283,5 +367,33 @@ function Slider({
       />
       {hint && <FieldHint>{hint}</FieldHint>}
     </label>
+  );
+}
+
+/** 배경 이미지를 하나라도 쓸 수 있으면 흐림·가리기 값을 보여 준다 */
+function hasAnyBg(design: HomeDesign, versions: Record<string, number | null>) {
+  if (versions.home_bg) return true;
+  return design.bgScope === "pages" && Object.entries(design.bgPages).some(([k, v]) => v === "own" && versions[pageBgAssetKey(k)]);
+}
+
+function PageBgChoice({ label, value, onChange }: { label: string; value: PageBg; onChange: (v: PageBg) => void }) {
+  return (
+    <div role="radiogroup" aria-label={`${label} 배경`} className="flex shrink-0 rounded-lg bg-wash/70 p-0.5">
+      {PAGE_BGS.map((o) => (
+        <button
+          key={o.key}
+          type="button"
+          role="radio"
+          aria-checked={value === o.key}
+          onClick={() => onChange(o.key)}
+          className={cn(
+            "rounded-md px-2.5 py-1 text-xs transition-colors",
+            value === o.key ? "bg-paper font-medium text-ink shadow-sm" : "text-muted hover:text-ink",
+          )}
+        >
+          {o.name}
+        </button>
+      ))}
+    </div>
   );
 }

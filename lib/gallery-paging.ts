@@ -66,3 +66,33 @@ export function pageNumbers(current: number, total: number, around = 1): (number
   }
   return out;
 }
+
+// ---------- 올리기 칸 접기 (이 브라우저에 기억한다) ----------
+const UPLOAD_FOLD_KEY = "gallery-upload-folded";
+const foldListeners = new Set<() => void>();
+
+export function getUploadFolded() {
+  try {
+    return localStorage.getItem(UPLOAD_FOLD_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setUploadFolded(folded: boolean) {
+  try {
+    if (folded) localStorage.setItem(UPLOAD_FOLD_KEY, "1");
+    else localStorage.removeItem(UPLOAD_FOLD_KEY);
+  } catch {}
+  foldListeners.forEach((l) => l());
+}
+
+export function subscribeUploadFolded(listener: () => void) {
+  foldListeners.add(listener);
+  const onStorage = (e: StorageEvent) => e.key === UPLOAD_FOLD_KEY && listener();
+  window.addEventListener("storage", onStorage);
+  return () => {
+    foldListeners.delete(listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}

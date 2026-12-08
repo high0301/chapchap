@@ -6,6 +6,8 @@ import { sniffImage } from "@/lib/image";
 import {
   deleteAsset,
   deleteLogo,
+  FONT_KEY,
+  FONT_MAX_BYTES,
   getSiteSettings,
   HOME_IMAGE_MAX_BYTES,
   isHomeAssetKey,
@@ -18,6 +20,7 @@ import {
   normalizeLogo,
   saveLogo,
   saveSiteSettings,
+  sniffFont,
 } from "@/lib/site-settings";
 import { blockAssetKey } from "@/lib/home-design";
 import { normalizeSettings } from "@/lib/site-settings-shared";
@@ -28,6 +31,13 @@ export async function saveSite(form: FormData): Promise<{ error?: string }> {
   await requireUser();
   const get = (k: string) => String(form.get(k) ?? "");
   const current = await getSiteSettings();
+  // 테마는 폼이 JSON 한 덩이로 보낸다. 값 검사는 normalizeSettings 가 한다.
+  let theme: unknown;
+  try {
+    theme = JSON.parse(get("theme"));
+  } catch {
+    return { error: "테마 값을 읽을 수 없습니다." };
+  }
   // 이 폼에 없는 값(로고 칠하기, 홈 꾸미기, 비밀글, 공개 사이트)은 지금 값을 그대로 둔다.
   const settings = normalizeSettings({
     ...current,
@@ -36,9 +46,41 @@ export async function saveSite(form: FormData): Promise<{ error?: string }> {
     homeName: get("homeName"),
     homeText: get("homeText"),
     homeSince: get("homeSince") || null,
-    theme: { paper: get("paper"), ink: get("ink"), point: get("point") || null, corners: get("corners") },
+    theme,
   });
   await saveSiteSettings(settings);
+  refresh();
+  return {};
+}
+
+/** 테마 세부 편집(/settings/theme): 컴포넌트별 값과 사이드바 위치만 바꾸고 나머지 테마는 그대로 둔다. 값 검사는 normalizeSettings 가 한다. */
+export async function saveThemeDetail(components: unknown, layout: unknown): Promise<{ error?: string }> {
+  await requireUser();
+  const current = await getSiteSettings();
+  await saveSiteSettings(normalizeSettings({ ...current, theme: { ...current.theme, components, layout } }));
+  refresh();
+  return {};
+}
+
+// ---------- 글꼴 ----------
+
+/** 글꼴 파일을 올린다 (WOFF2·WOFF·TTF·OTF, 받은 그대로 저장). 테마에서 "올린 글꼴"을 골라야 화면에 쓰인다. */
+export async function uploadFont(form: FormData): Promise<{ error?: string; version?: number }> {
+  await requireUser();
+  const file = form.get("font");
+  if (!(file instanceof File) || file.size === 0) return { error: "글꼴 파일을 고르세요." };
+  if (file.size > FONT_MAX_BYTES) return { error: "글꼴 파일은 20MB 이하만 올릴 수 있습니다." };
+  const raw = Buffer.from(await file.arrayBuffer());
+  if (!sniffFont(raw)) return { error: "WOFF2, WOFF, TTF, OTF 글꼴 파일만 올릴 수 있습니다." };
+  await saveAsset(FONT_KEY, raw);
+  refresh();
+  return { version: (await getSiteSettings()).fontVersion ?? Date.now() };
+}
+
+/** 올린 글꼴을 지운다. "올린 글꼴"을 고른 테마는 프리텐다드로 보인다. */
+export async function removeFont(): Promise<{ error?: string }> {
+  await requireUser();
+  await deleteAsset(FONT_KEY);
   refresh();
   return {};
 }

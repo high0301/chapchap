@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { ArrowDown, ArrowUp, EyeOff, GripVertical, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, EyeOff, GripVertical, ImagePlus, Plus, Trash2, X } from "lucide-react";
 import { Button } from "@/app/components/button";
 import { ConfirmDialog } from "@/app/components/confirm-dialog";
 import { FieldHint } from "@/app/components/field";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { MENU_LABEL_MAX, MENU_TARGETS, menuTarget, type MenuTarget } from "@/lib/site-settings-shared";
-import { createSpace, deleteSpace, saveSpaces } from "./space-actions";
+import { createSpace, deleteSpace, removeMenuIcon, saveSpaces, uploadMenuIcon } from "./space-actions";
 
 type Row = { id: number; kind: MenuTarget; label: string };
 type SpaceInfo = Row & { hidden: boolean; count: number };
@@ -21,7 +21,12 @@ const kindShort = (k: MenuTarget) => menuTarget(k).name.split(" ")[0];
  * 메뉴에 보일 게시판의 이름·순서(끌어서)를 정하고, 같은 종류의 게시판도 여러 개 만들 수 있다.
  * 메뉴에서 빼면 숨기기만 하고 글은 남는다. 비어 있는 게시판만 종류를 바꾸거나 아주 지울 수 있다.
  */
-export function MenuSettings({ spaces }: { spaces: SpaceInfo[] }) {
+/** icons: 게시판 id → 메뉴 아이콘 버전 (올린 것만) */
+export function MenuSettings({ spaces, icons: initialIcons }: { spaces: SpaceInfo[]; icons: Record<number, number> }) {
+  const [icons, setIcons] = useState(initialIcons);
+  const iconInput = useRef<HTMLInputElement>(null);
+  // 아이콘을 올릴 게시판 (파일 고르기 창이 닫힌 뒤 읽는다)
+  const iconFor = useRef<number | null>(null);
   const [all, setAll] = useState(spaces);
   const [rows, setRows] = useState<Row[]>(() =>
     spaces.filter((s) => !s.hidden).map(({ id, kind, label }) => ({ id, kind, label })),
@@ -125,6 +130,36 @@ export function MenuSettings({ spaces }: { spaces: SpaceInfo[] }) {
     });
   }
 
+  // 아이콘은 메뉴 저장과 따로 바로 올리고 지운다
+  function pickIcon(id: number) {
+    iconFor.current = id;
+    iconInput.current?.click();
+  }
+  function uploadIcon(file: File) {
+    const id = iconFor.current;
+    if (id === null) return;
+    start(async () => {
+      const form = new FormData();
+      form.set("id", String(id));
+      form.set("icon", file);
+      const res = await uploadMenuIcon(form);
+      if (res.error || !res.version) return say({ text: res.error ?? "올리지 못했습니다." });
+      setIcons((m) => ({ ...m, [id]: res.version! }));
+      say({ ok: true, text: "아이콘을 올렸습니다. 테마 세부 편집에서 메뉴를 아이콘으로 고르면 보입니다." });
+    });
+  }
+  function dropIcon(id: number) {
+    start(async () => {
+      const res = await removeMenuIcon(id);
+      if (res.error) return say({ text: res.error });
+      setIcons(({ ...m }) => {
+        delete m[id];
+        return m;
+      });
+      say({ ok: true, text: "아이콘을 지웠습니다." });
+    });
+  }
+
   function remove(s: SpaceInfo) {
     start(async () => {
       const res = await deleteSpace(s.id);
@@ -175,6 +210,35 @@ export function MenuSettings({ spaces }: { spaces: SpaceInfo[] }) {
                 <GripVertical aria-hidden className="size-4" />
               </button>
               <span className="w-4 shrink-0 text-center text-xs text-muted tabular-nums">{i + 1}</span>
+              <span className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => pickIcon(r.id)}
+                  disabled={pending}
+                  aria-label={`${i + 1}번 메뉴 아이콘 ${icons[r.id] ? "바꾸기" : "올리기"}`}
+                  title={icons[r.id] ? "아이콘 바꾸기" : "아이콘 올리기 (SVG·PNG 등)"}
+                  className="flex size-9 items-center justify-center rounded-md bg-wash text-muted transition-colors hover:bg-line-soft hover:text-ink"
+                >
+                  {icons[r.id] ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={`/menu-icon/${r.id}?v=${icons[r.id]}`} alt="" className="size-5 object-contain" />
+                  ) : (
+                    <ImagePlus aria-hidden className="size-4" />
+                  )}
+                </button>
+                {icons[r.id] && (
+                  <button
+                    type="button"
+                    onClick={() => dropIcon(r.id)}
+                    disabled={pending}
+                    aria-label={`${i + 1}번 메뉴 아이콘 지우기`}
+                    title="아이콘 지우기"
+                    className="absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-full bg-ink text-paper"
+                  >
+                    <X aria-hidden className="size-3" />
+                  </button>
+                )}
+              </span>
               <Input
                 value={r.label}
                 onChange={(e) => patch(i, { label: e.target.value })}
@@ -256,7 +320,22 @@ export function MenuSettings({ spaces }: { spaces: SpaceInfo[] }) {
           ))}
         </div>
       )}
+      <input
+        ref={iconInput}
+        type="file"
+        accept=".svg,image/svg+xml,image/png,image/jpeg,image/webp,image/gif"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) uploadIcon(file);
+        }}
+      />
       <FieldHint className="mt-3">
+        메뉴 이름 왼쪽 칸에 아이콘(SVG·PNG·JPG·WEBP·GIF, 512KB 까지)을 올리면, Settings → 테마 세부 편집에서 메뉴를 아이콘으로
+        보이게 할 수 있습니다. 아이콘은 바로 저장됩니다.
+      </FieldHint>
+      <FieldHint className="mt-1">
         숨긴 게시판의 글은 그대로 남습니다. 글이 없는 게시판은 숨긴 뒤 휴지통 버튼으로 아주 지울 수 있습니다.
       </FieldHint>
 

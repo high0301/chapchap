@@ -57,7 +57,7 @@ function SubMenuView({ pathname, children }: { pathname: string | null; children
           aria-label="메뉴"
           title="메뉴"
           className={cn(
-            "fixed z-40 flex items-center justify-center rounded-full border border-border bg-background/85 text-foreground shadow-lg backdrop-blur-md transition-colors hover:bg-secondary data-[state=open]:bg-primary data-[state=open]:text-primary-foreground",
+            "site-submenu fixed z-40 flex items-center justify-center rounded-full border border-border bg-background/85 text-foreground shadow-lg backdrop-blur-md transition-colors hover:bg-secondary data-[state=open]:bg-primary data-[state=open]:text-primary-foreground",
             // 데스크톱: 떠 있는 사이드바 아래, 왼쪽 아래 구석
             "md:bottom-4 md:left-4 md:size-12",
             // 모바일: 항상 위쪽 메뉴 줄 오른쪽 끝

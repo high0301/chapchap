@@ -5,6 +5,7 @@ import Link from "next/link";
 import { animate, stagger } from "animejs";
 import { useDropzone } from "react-dropzone";
 import { Spinner } from "@/app/components/spinner";
+import { cn } from "@/lib/utils";
 import { Button } from "@/app/components/button";
 import { ConfirmDialog } from "@/app/components/confirm-dialog";
 import { EditButton } from "@/app/components/category-bar";
@@ -18,11 +19,14 @@ import {
   GALLERY_PAGE_SIZE,
   clampPage,
   getGalleryViewMode,
+  getUploadFolded,
   pageCount,
   pageNumbers,
   pageSlice,
   setGalleryViewMode,
+  setUploadFolded,
   subscribeGalleryViewMode,
+  subscribeUploadFolded,
 } from "@/lib/gallery-paging";
 import {
   GALLERY_CAPTION_MAX,
@@ -454,6 +458,8 @@ function UploadForm({ spaceId, logs, tags, initialLogs }: { spaceId: number; log
   const initialRef = useRef(initialLogs);
   // 올리고 나면 비밀글 칸도 처음 상태로 돌린다
   const [uploaded, setUploaded] = useState(0);
+  // 접어 둘 수 있다. 접어도 칸은 그대로 남아 고르던 이미지·적던 글이 사라지지 않는다. 서버에선 펼친 모양으로 그린다.
+  const folded = useSyncExternalStore(subscribeUploadFolded, getUploadFolded, () => false);
 
   function submit(form: HTMLFormElement) {
     if (files.length === 0) return setError("이미지를 고르세요.");
@@ -498,8 +504,33 @@ function UploadForm({ spaceId, logs, tags, initialLogs }: { spaceId: number; log
         e.preventDefault();
         submit(e.currentTarget);
       }}
-      className="flex flex-wrap items-start gap-6 box-soft p-4 md:p-5"
+      className={cn("flex flex-wrap items-start box-soft p-4 md:p-5", folded ? "gap-0" : "gap-6")}
     >
+      <button
+        type="button"
+        onClick={() => setUploadFolded(!folded)}
+        aria-expanded={!folded}
+        aria-controls="gallery-upload-fields"
+        className="-m-1.5 flex w-[calc(100%+0.75rem)] items-center gap-2 rounded-md p-1.5 text-left text-sm font-medium transition-colors hover:bg-wash/60"
+      >
+        <svg
+          aria-hidden
+          viewBox="0 0 16 16"
+          className={cn("size-3.5 text-muted transition-transform duration-200", folded && "-rotate-90")}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M4 6l4 4 4-4" />
+        </svg>
+        이미지 올리기
+        {folded && files.length > 0 && <span className="text-xs font-normal text-muted tabular-nums">고른 이미지 {files.length}장</span>}
+        <span className="ml-auto text-xs font-normal text-muted">{folded ? "펼치기" : "접기"}</span>
+      </button>
+      {/* 접으면 숨기기만 한다 (contents: 안의 칸들이 원래처럼 form 의 flex 줄에 놓인다) */}
+      <div id="gallery-upload-fields" className={folded ? "hidden" : "contents"}>
       {tagged.map((id) => (
         <input key={id} type="hidden" name="logs" value={id} />
       ))}
@@ -552,6 +583,7 @@ function UploadForm({ spaceId, logs, tags, initialLogs }: { spaceId: number; log
           {pending && <Spinner />}
           {pending ? (progress ? `올리는 중 ${progress}` : "올리는 중…") : "올리기"}
         </Button>
+      </div>
       </div>
     </form>
   );

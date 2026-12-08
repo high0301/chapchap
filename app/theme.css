@@ -241,6 +241,24 @@
   accent-color: var(--color-point);
 }
 
+/* 문서의 메모 번호표(원본 화면의 노란 bg-[#f4d35e])도 형광펜 색으로. 어두운 테마에서도 위의 글자(text-ink)가 읽히게 한다. */
+.bg-\[\#f4d35e\] {
+  background-color: var(--color-highlight);
+}
+
+/*
+  사이드바 메뉴 아이콘 (Settings → 메뉴에서 올린다). 평소엔 숨기고, 테마 세부 편집에서 아이콘 메뉴를 고르면
+  /site-theme.css 가 보이게 한다 (lib/theme-components.ts menuCss). 기본은 올린 그림 그대로 보이고,
+  테마 세부 편집에서 칠하기를 고르면 글자색 한 가지로 칠한다.
+*/
+.site-nav-icon {
+  display: none;
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  background: var(--nav-icon) center / contain no-repeat;
+}
+
 /* 사이드바·투두 화면의 로고. Settings 에서 로고를 올리면 /site-theme.css 가 덮어쓴다. */
 .site-logo {
   display: block;

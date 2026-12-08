@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore, type CSSProperties } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { FreeMode } from "swiper/modules";
@@ -10,7 +10,8 @@ import "swiper/css/free-mode";
 
 type Group = "main" | "account";
 /** base·spaceId·isDefault: 게시판 메뉴 (같은 종류가 여럿이면 ?s= 로 지금 화면을 가린다) */
-type NavItem = { href: string; label: string; base?: string; spaceId?: number; isDefault?: boolean };
+/** icon: 메뉴 아이콘 주소 (배포용, 아이콘 메뉴일 때만 보인다. lib/theme-components.ts menuCss) */
+type NavItem = { href: string; label: string; base?: string; spaceId?: number; isDefault?: boolean; icon?: string };
 
 // 배포용: main(사이드바 메뉴)은 Settings 의 메뉴 구성을 layout 이 읽어 items 로 넘긴다.
 const LINKS: Record<"account", NavItem[]> = {
@@ -45,10 +46,23 @@ export function ActiveSpace({ id }: { id: number }) {
   return null;
 }
 
-export function NavLinks({ group, items }: { group: Group; items?: NavItem[] }) {
+/** 지금 게시판: 주소의 ?s=, 없으면 글 화면이 알려 준 게시판 (useSearchParams 를 쓰므로 Suspense 안에서 부른다) */
+export function useNavSpace() {
   const fromUrl = useSearchParams().get("s");
   const fromPage = useSyncExternalStore(subscribe, () => activeSpace, () => null);
-  const space = fromUrl ?? (fromPage !== null ? String(fromPage) : null);
+  return fromUrl ?? (fromPage !== null ? String(fromPage) : null);
+}
+
+/** 이 메뉴 항목이 지금 화면인지 */
+export function isActiveItem(l: Pick<NavItem, "href" | "base" | "spaceId" | "isDefault">, pathname: string | null, space: string | null) {
+  const base = l.base ?? l.href;
+  const onPage = !!pathname && (pathname === base || pathname.startsWith(base + "/"));
+  // 게시판 메뉴: ?s= 가 이 게시판이거나, ?s= 가 없고 이 게시판이 그 종류의 기본 게시판일 때
+  return onPage && (l.spaceId === undefined || (space ? space === String(l.spaceId) : !!l.isDefault));
+}
+
+export function NavLinks({ group, items }: { group: Group; items?: NavItem[] }) {
+  const space = useNavSpace();
   return <NavLinksView group={group} items={items} pathname={usePathname()} space={space} />;
 }
 
@@ -73,21 +87,20 @@ export function NavLinksView({
   const mobile = useMobile();
   const links = group === "account" ? LINKS.account : (items ?? []);
   const rendered = links.map((l) => {
-        const base = l.base ?? l.href;
-        const onPage = !!pathname && (pathname === base || pathname.startsWith(base + "/"));
-        // 게시판 메뉴: ?s= 가 이 게시판이거나, ?s= 가 없고 이 게시판이 그 종류의 기본 게시판일 때
-        const active =
-          onPage && (l.spaceId === undefined || (space ? space === String(l.spaceId) : !!l.isDefault));
+        const active = isActiveItem(l, pathname, space);
         return (
           <Link
             key={l.href}
             href={l.href}
             aria-current={active ? "page" : undefined}
-            className={`rounded-lg whitespace-nowrap transition-colors ${
-              minor ? "px-3 py-2 text-sm" : "block px-3 py-1.5 text-[13px] font-medium md:px-3.5 md:py-2.5 md:text-sm"
+            className={`rounded-lg whitespace-nowrap transition-colors ${l.icon ? "has-icon " : ""}${
+              minor ? "px-3 py-2 text-sm" : "site-nav-item block px-3 py-1.5 text-[13px] font-medium md:px-3.5 md:py-2.5 md:text-sm"
             } ${active ? "bg-primary text-primary-foreground" : "text-muted hover:bg-secondary hover:text-ink"}`}
           >
-            {l.label}
+            {l.icon && (
+              <span aria-hidden className="site-nav-icon" style={{ "--nav-icon": `url(${l.icon})` } as CSSProperties} />
+            )}
+            <span className="site-nav-label">{l.label}</span>
           </Link>
         );
       });
@@ -108,7 +121,7 @@ export function NavLinksView({
   }
 
   return (
-    <nav className={minor ? "flex flex-col" : "flex items-center gap-1 md:flex-col md:items-stretch md:gap-1"}>
+    <nav className={minor ? "flex flex-col" : "site-nav-list flex items-center gap-1 md:flex-col md:items-stretch md:gap-1"}>
       {rendered}
     </nav>
   );

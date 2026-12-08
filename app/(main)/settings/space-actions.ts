@@ -5,6 +5,8 @@ import { requireUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { MENU_LABEL_MAX, MENU_TARGETS, type MenuTarget } from "@/lib/site-settings-shared";
 import { spaceItemCounts, type Space } from "@/lib/spaces";
+import { deleteAsset, isSvg, MENU_ICON_MAX_BYTES, menuIconKey, menuIconVersions, normalizeMenuIcon, saveAsset } from "@/lib/site-settings";
+import { sniffImage } from "@/lib/image";
 
 /*
   배포용: 게시판(space) 관리. 사이드바 메뉴 = 숨기지 않은 게시판을 순서대로.
@@ -61,6 +63,39 @@ export async function deleteSpace(id: number): Promise<{ error?: string }> {
   const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from spaces where hidden = false and id <> ${id}`;
   if (n === 0) return { error: "메뉴에 게시판을 하나 이상 남겨 주세요." };
   await sql`delete from spaces where id = ${id}`;
+  await deleteAsset(menuIconKey(id));
+  refresh();
+  return {};
+}
+
+// ---------- 메뉴 아이콘 ----------
+
+/** 게시판의 메뉴 아이콘을 올린다 (SVG·PNG·JPG·WEBP·GIF). 테마 세부 편집에서 메뉴를 아이콘으로 고르면 쓰인다. */
+export async function uploadMenuIcon(form: FormData): Promise<{ error?: string; version?: number }> {
+  await requireUser();
+  const id = Number(form.get("id"));
+  const file = form.get("icon");
+  if (!Number.isInteger(id)) return { error: "잘못된 요청입니다." };
+  const [space] = await sql<{ id: number }[]>`select id from spaces where id = ${id}`;
+  if (!space) return { error: "게시판을 찾을 수 없습니다. 새로 고친 뒤 다시 해 주세요." };
+  if (!(file instanceof File) || file.size === 0) return { error: "아이콘 파일을 고르세요." };
+  if (file.size > MENU_ICON_MAX_BYTES) return { error: "아이콘은 512KB 이하만 올릴 수 있습니다." };
+  const raw = Buffer.from(await file.arrayBuffer());
+  if (!isSvg(raw) && !sniffImage(raw)) return { error: "SVG, PNG, JPG, WEBP, GIF 파일만 올릴 수 있습니다." };
+  try {
+    await saveAsset(menuIconKey(id), await normalizeMenuIcon(raw));
+  } catch {
+    return { error: "이미지를 읽을 수 없습니다." };
+  }
+  refresh();
+  return { version: (await menuIconVersions()).get(id) ?? Date.now() };
+}
+
+/** 게시판의 메뉴 아이콘을 지운다 (그 메뉴는 글자로 보인다). */
+export async function removeMenuIcon(id: number): Promise<{ error?: string }> {
+  await requireUser();
+  if (!Number.isInteger(id)) return { error: "잘못된 요청입니다." };
+  await deleteAsset(menuIconKey(id));
   refresh();
   return {};
 }

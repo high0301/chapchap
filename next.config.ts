@@ -49,9 +49,17 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        // 메뉴 아이콘(SVG)은 아래 sandbox CSP 를 쓴다. 이 CSP 를 같이 걸면 이쪽이 이겨서, 주소로 바로 연 SVG 안의 스크립트가 돈다.
+        source: "/:path((?!menu-icon/).*)",
+        headers: [{ key: "Content-Security-Policy", value: csp }],
+      },
+      {
+        source: "/menu-icon/:path*",
+        headers: [{ key: "Content-Security-Policy", value: "default-src 'none'; style-src 'unsafe-inline'; sandbox" }],
+      },
+      {
         source: "/:path*",
         headers: [
-          { key: "Content-Security-Policy", value: csp },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "same-origin" },

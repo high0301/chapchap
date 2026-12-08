@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import {
   addBlock,
   DEFAULT_ALIGN,
+  DEFAULT_FRAME,
   DEFAULT_SIZE,
   HOME_BLOCK_BODY_MAX,
   HOME_BLOCK_TITLE_MAX,
@@ -30,7 +31,8 @@ import {
   HOME_BLOCKS_MAX,
   HOME_CAPTION_MAX,
   HOME_GAP_PX,
-  HOME_GRID_COLS,
+  HOME_GRID_COLS_MAX,
+  HOME_GRID_COLS_MIN,
   HOME_GRID_ROWS_MAX,
   HOME_GRID_Y_MAX,
   HOME_LINK_LABEL_MAX,
@@ -45,13 +47,13 @@ import { cn } from "@/lib/utils";
 /** 편집 그리드의 한 줄 높이. 홈(140px)보다 낮춰 한눈에 보이게 한다. 칸·줄 수는 홈과 같다. */
 const EDIT_ROW_PX = 96;
 /** 편집 그리드는 화면 폭과 상관없이 늘 4칸, 카드는 x·y 자리에 */
-const EDIT_GRID = "grid grid-cols-4 [&>*]:[grid-column:var(--x)/span_var(--w)] [&>*]:[grid-row:var(--y)/span_var(--h)]";
+const EDIT_GRID = "grid [&>*]:[grid-column:var(--x)/span_var(--w)] [&>*]:[grid-row:var(--y)/span_var(--h)]";
 
 const newId = () => Math.random().toString(36).slice(2, 10);
 function blankBlock(type: HomeBlockType): HomeBlock {
   const id = newId();
   // 자리(x·y)는 addBlock 이 빈자리로 정한다
-  const size = { ...DEFAULT_SIZE[type], ...DEFAULT_ALIGN[type], x: 1, y: 1 };
+  const size = { ...DEFAULT_SIZE[type], ...DEFAULT_ALIGN[type], ...DEFAULT_FRAME, x: 1, y: 1 };
   switch (type) {
     case "main":
       return { id: "main", type, ...size };
@@ -73,12 +75,12 @@ type Drag =
   | { kind: "resize"; id: string; x: number; y: number; w: number; h: number; origin: HomeBlock[] };
 
 /** 포인터 아래의 칸(1~)과 줄(1~) */
-function cellAt(grid: HTMLElement, clientX: number, clientY: number) {
+function cellAt(grid: HTMLElement, clientX: number, clientY: number, cols: number) {
   const rect = grid.getBoundingClientRect();
   const cs = getComputedStyle(grid);
   const padL = parseFloat(cs.paddingLeft);
   const padT = parseFloat(cs.paddingTop);
-  const colW = (grid.clientWidth - padL - parseFloat(cs.paddingRight) - HOME_GAP_PX * (HOME_GRID_COLS - 1)) / HOME_GRID_COLS;
+  const colW = (grid.clientWidth - padL - parseFloat(cs.paddingRight) - HOME_GAP_PX * (cols - 1)) / cols;
   return {
     col: Math.floor((clientX - rect.left - padL) / (colW + HOME_GAP_PX)) + 1,
     row: Math.floor((clientY - rect.top - padT) / (EDIT_ROW_PX + HOME_GAP_PX)) + 1,
@@ -94,12 +96,18 @@ const layoutKey = (list: HomeBlock[]) => list.map((b) => `${b.id}:${b.x},${b.y},
  */
 export function HomeGridEditor({
   blocks,
+  cols,
   main,
   onChange,
+  onColsChange,
   onUpload,
   pending,
 }: {
   blocks: HomeBlock[];
+  /** 데스크톱 칸 수 */
+  cols: number;
+  /** 칸 수 바꾸기 (카드 폭·자리는 부르는 쪽이 resizeGrid 로 맞춘다) */
+  onColsChange: (cols: number) => void;
   /** 메인 카드 미리보기 내용 */
   main: MainContent;
   onChange: (blocks: HomeBlock[]) => void;
@@ -113,15 +121,17 @@ export function HomeGridEditor({
   // 끄는 동안 최신 카드 목록을 이펙트 안에서 읽는다
   const latest = useRef(blocks);
   const change = useRef(onChange);
+  const colsRef = useRef(cols);
   useLayoutEffect(() => {
     latest.current = blocks;
     change.current = onChange;
+    colsRef.current = cols;
   });
 
   const patch = (id: string, p: Partial<HomeBlock>) =>
     onChange(blocks.map((b) => (b.id === id ? ({ ...b, ...p } as HomeBlock) : b)));
   /** 자리·크기 바꾸기: 겹치는 카드는 아래로 밀린다 */
-  const place = (id: string, r: Partial<Pick<HomeBlock, "x" | "y" | "w" | "h">>) => onChange(moveBlock(blocks, id, r));
+  const place = (id: string, r: Partial<Pick<HomeBlock, "x" | "y" | "w" | "h">>) => onChange(moveBlock(blocks, id, r, cols));
 
   useEffect(() => {
     if (!drag) return;
@@ -129,7 +139,8 @@ export function HomeGridEditor({
     const onMove = (e: PointerEvent) => {
       if (!grid) return;
       const list = latest.current;
-      const { col, row, colW } = cellAt(grid, e.clientX, e.clientY);
+      const cols = colsRef.current;
+      const { col, row, colW } = cellAt(grid, e.clientX, e.clientY, cols);
       const cur = drag.origin.find((b) => b.id === drag.id);
       if (!cur) return;
       let next: HomeBlock[];
@@ -138,12 +149,12 @@ export function HomeGridEditor({
         if (!drag.moved) setDrag({ ...drag, moved: true });
         // 잡은 칸이 포인터 아래 칸에 오도록 왼쪽 위 칸을 정한다
         const y = Math.min(HOME_GRID_Y_MAX - cur.h + 1, Math.max(1, row - drag.offY));
-        next = moveBlock(drag.origin, drag.id, { x: col - drag.offX, y });
+        next = moveBlock(drag.origin, drag.id, { x: col - drag.offX, y }, cols);
       } else {
         // 칸 너비·줄 높이 단위로 반올림해 폭·높이를 정한다 (오른쪽 끝을 넘지 않게)
-        const w = Math.min(HOME_GRID_COLS - cur.x + 1, Math.max(1, drag.w + Math.round((e.clientX - drag.x) / (colW + HOME_GAP_PX))));
+        const w = Math.min(cols - cur.x + 1, Math.max(1, drag.w + Math.round((e.clientX - drag.x) / (colW + HOME_GAP_PX))));
         const h = Math.min(HOME_GRID_ROWS_MAX, Math.max(1, drag.h + Math.round((e.clientY - drag.y) / (EDIT_ROW_PX + HOME_GAP_PX))));
-        next = moveBlock(drag.origin, drag.id, { w, h });
+        next = moveBlock(drag.origin, drag.id, { w, h }, cols);
       }
       if (layoutKey(next) !== layoutKey(list)) change.current(next);
     };
@@ -168,25 +179,50 @@ export function HomeGridEditor({
 
   return (
     <div className="mt-10">
-      <FieldLabel>카드</FieldLabel>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <FieldLabel>카드</FieldLabel>
+        <div role="group" aria-label="그리드 칸 수" className="flex items-center gap-2 text-xs text-muted">
+          칸 수
+          <div className="flex rounded-md bg-wash p-0.5">
+            {Array.from({ length: HOME_GRID_COLS_MAX - HOME_GRID_COLS_MIN + 1 }, (_, i) => HOME_GRID_COLS_MIN + i).map((n) => (
+              <button
+                key={n}
+                type="button"
+                aria-pressed={cols === n}
+                onClick={() => onColsChange(n)}
+                className={cn(
+                  "h-7 min-w-8 rounded px-2 tabular-nums transition-colors",
+                  cols === n ? "bg-paper text-ink shadow-sm" : "text-muted hover:text-ink",
+                )}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
       <FieldHint>
         홈의 카드 배치입니다. 카드를 끌어 원하는 칸에 놓으면 그 자리에 그대로 보입니다(빈칸도 남습니다). 겹치는 카드는 아래로
         밀립니다. 오른쪽 아래 손잡이를 끌어 폭·높이를 바꾸고, 카드를 누르면 아래에서 내용을 고칩니다. 카드에 초점을 두고 방향키로도
         한 칸씩 옮길 수 있습니다. (홈에서는 한 줄이 이보다 조금 더 높게 보입니다. 휴대폰에서는 2칸으로 줄여 위에서부터 차례로
-        채웁니다.)
+        채웁니다. 칸 수를 줄이면 넘치는 카드는 폭이 줄거나 빈자리로 옮겨집니다.)
       </FieldHint>
 
       <div
         ref={gridRef}
         className={cn("mt-3 rounded-2xl bg-wash/60 p-3", EDIT_GRID, drag && "select-none")}
-        style={{ gridTemplateRows: `repeat(${rows}, ${EDIT_ROW_PX}px)`, gap: `${HOME_GAP_PX}px` }}
+        style={{
+          gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+          gridTemplateRows: `repeat(${rows}, ${EDIT_ROW_PX}px)`,
+          gap: `${HOME_GAP_PX}px`,
+        }}
       >
         {/* 빈칸 안내선 (카드보다 먼저 그려 카드 밑에 깔린다) */}
-        {Array.from({ length: rows * HOME_GRID_COLS }, (_, i) => (
+        {Array.from({ length: rows * cols }, (_, i) => (
           <div
             key={`cell-${i}`}
             aria-hidden
-            style={cellStyle({ x: (i % HOME_GRID_COLS) + 1, y: Math.floor(i / HOME_GRID_COLS) + 1, w: 1, h: 1 })}
+            style={cellStyle({ x: (i % cols) + 1, y: Math.floor(i / cols) + 1, w: 1, h: 1 })}
             className="pointer-events-none rounded-2xl border border-dashed border-line-soft"
           />
         ))}
@@ -210,7 +246,7 @@ export function HomeGridEditor({
               type="button"
               onPointerDown={(e) => {
                 e.preventDefault();
-                const at = gridRef.current && cellAt(gridRef.current, e.clientX, e.clientY);
+                const at = gridRef.current && cellAt(gridRef.current, e.clientX, e.clientY, cols);
                 setDrag({
                   kind: "move",
                   id: b.id,
@@ -279,7 +315,7 @@ export function HomeGridEditor({
               type="button"
               onClick={() => {
                 const b = blankBlock(t.key);
-                onChange(addBlock(blocks, b));
+                onChange(addBlock(blocks, b, cols));
                 setSelected(b.id);
               }}
               title={t.desc}
@@ -307,7 +343,7 @@ export function HomeGridEditor({
                   onChange={(e) => place(current.id, { w: Number(e.target.value) })}
                   className="h-8 cursor-pointer rounded-md bg-wash px-2 text-sm text-ink"
                 >
-                  {Array.from({ length: HOME_GRID_COLS }, (_, i) => i + 1).map((n) => (
+                  {Array.from({ length: cols }, (_, i) => i + 1).map((n) => (
                     <option key={n} value={n}>
                       {n}칸
                     </option>
@@ -352,6 +388,8 @@ export function HomeGridEditor({
               options={HOME_VALIGNS.map((a) => ({ ...a, icon: VALIGN_ICONS[a.key] }))}
               onChange={(valign) => patch(current.id, { valign })}
             />
+            <FrameToggle label="테두리" checked={current.border} onChange={(border) => patch(current.id, { border })} />
+            <FrameToggle label="그림자" checked={current.shadow} onChange={(shadow) => patch(current.id, { shadow })} />
           </div>
           <BlockFields
             block={current}
@@ -405,6 +443,16 @@ function AlignPicker<K extends string>({
         ))}
       </div>
     </div>
+  );
+}
+
+/** 카드 틀(테두리·그림자) 켜기/끄기 */
+function FrameToggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center gap-1.5">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="accent-ink size-3.5" />
+      {label}
+    </label>
   );
 }
 

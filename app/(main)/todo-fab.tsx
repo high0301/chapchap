@@ -17,7 +17,7 @@ export function TodoFab() {
       href="/todo"
       aria-label="Todo"
       title="Todo"
-      className="fixed right-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 flex size-11 items-center justify-center rounded-full border border-border bg-background/85 text-ink shadow-lg backdrop-blur-md transition-colors hover:bg-primary hover:text-primary-foreground md:right-4 md:bottom-4 md:size-12"
+      className="site-fab fixed right-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 flex size-11 items-center justify-center rounded-full border border-border bg-background/85 text-ink shadow-lg backdrop-blur-md transition-colors hover:bg-primary hover:text-primary-foreground md:right-4 md:bottom-4 md:size-12"
     >
       <svg viewBox="0 0 12 12" aria-hidden className="size-4" fill="none" stroke="currentColor" strokeWidth="1.3">
         <path d="M2 6.2 4.8 9 10 3" />
