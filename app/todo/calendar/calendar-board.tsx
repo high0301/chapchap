@@ -310,20 +310,19 @@ export function CalendarBoard({
                       {d}
                     </span>
                     {/*
-                      챌린지 도장은 그림을 늘리지 않고 원본 크기로 찍는다. 상자(칸의 대부분)는 그림이 놓일 자리이고,
-                      그림이 상자보다 클 때만 맞춰 줄인다. 여럿이면 조금씩 비껴 겹치고, 고른 챌린지가 맨 위에 온다.
+                      챌린지 도장은 그림을 늘리지 않고 원본 크기로, 칸의 오른쪽 아래에 찍는다.
+                      상자(칸의 1/4, globals.css 의 .cal-stamp-size)보다 큰 그림만 상자에 맞춰 줄인다.
+                      여럿이면 왼쪽 위로 조금씩 비껴 겹치고, 고른 챌린지가 맨 위에 온다.
                     */}
                     {marks.slice(0, CELL_MARKS).map((c, i) => {
-                      const n = Math.min(marks.length, CELL_MARKS);
-                      const size = n === 1 ? 80 : 74 - (n - 1) * 4;
-                      const offset = 16 + i * 6; // 왼쪽 위 날짜를 가리지 않게 비껴 둔다
+                      const offset = 4 + i * 6;
                       return (
                         <NaturalStamp
                           key={c.id}
                           view={view(c.icon)}
                           mark={`c-${c.id}-${day}`}
-                          className={`pointer-events-none absolute ${c.id === selectedId ? "z-[2]" : selected ? "z-[1] opacity-75" : "z-[1]"}`}
-                          style={{ width: `${size}%`, height: `${size}%`, left: `${offset}%`, top: `${offset}%` }}
+                          className={`cal-stamp-size pointer-events-none absolute ${c.id === selectedId ? "z-[2]" : selected ? "z-[1] opacity-75" : "z-[1]"}`}
+                          style={{ right: `${offset}%`, bottom: `${offset}%` }}
                         />
                       );
                     })}
@@ -340,7 +339,7 @@ export function CalendarBoard({
                           <StampArt
                             view={v}
                             mark={`t-${day}`}
-                            className={`pointer-events-none absolute z-0 opacity-60 ${pixel ? "todo-stamp-size inset-0 m-auto" : "inset-[5%]"}`}
+                            className={`pointer-events-none absolute z-0 opacity-60 ${pixel ? "todo-stamp-size inset-0 m-auto" : "inset-[12%]"}`}
                           />
                         );
                       })()}

@@ -73,6 +73,7 @@ function loadImage(src: string) {
  * 도장 그림 하나를 (cx, cy) 가운데에 그린다.
  * 도트 그림은 DOT_SCALE 배로 또렷하게, 올린 도트 그림(pixel)은 정수배로, 나머지는 max 안에 비율을 지켜 담는다.
  * fill 이면 원본 크기와 상관없이 max 에 꽉 차게 그린다(할 일 도장).
+ * corner 면 (cx, cy) 를 그림의 오른쪽 아래 모서리로 삼는다(챌린지 도장).
  */
 async function drawStamp(
   ctx: CanvasRenderingContext2D,
@@ -80,7 +81,7 @@ async function drawStamp(
   cx: number,
   cy: number,
   max: number,
-  { fill = false, alpha = 1 } = {},
+  { fill = false, alpha = 1, corner = false } = {},
 ) {
   const img = await loadImage(view.src);
   if (!img) return;
@@ -91,7 +92,7 @@ async function drawStamp(
     const scale = Math.max(1, Math.min(DOT_SCALE, Math.floor(max / cell)));
     const size = fill ? Math.floor(max / cell) * cell || cell : cell * scale;
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, view.frame * cell, 0, cell, img.naturalHeight, Math.round(cx - size / 2), Math.round(cy - size / 2), size, size);
+    ctx.drawImage(img, view.frame * cell, 0, cell, img.naturalHeight, Math.round(cx - (corner ? size : size / 2)), Math.round(cy - (corner ? size : size / 2)), size, size);
   } else {
     const w = img.naturalWidth;
     const h = img.naturalHeight;
@@ -106,7 +107,7 @@ async function drawStamp(
     }
     const dw = w * scale;
     const dh = h * scale;
-    ctx.drawImage(img, Math.round(cx - dw / 2), Math.round(cy - dh / 2), dw, dh);
+    ctx.drawImage(img, Math.round(cx - (corner ? dw : dw / 2)), Math.round(cy - (corner ? dh : dh / 2)), dw, dh);
   }
   ctx.restore();
 }
@@ -204,13 +205,14 @@ export async function renderCalendarImage(data: CalendarData, y: number, m: numb
       (async () => {
         if (todo) {
           // 칸 가득 배경으로, 조금 연하게
-          await drawStamp(ctx, todoViews(todo), x + CELL / 2, yy + CELL / 2, CELL * 0.9, { fill: true, alpha: 0.6 });
+          await drawStamp(ctx, todoViews(todo), x + CELL / 2, yy + CELL / 2, CELL * 0.76, { fill: true, alpha: 0.6 });
         }
         const n = marks.length;
+        // 화면과 같게 원본 크기로 칸의 오른쪽 아래에 찍는다. 칸의 1/4(가로·세로 절반)보다 크면 줄이고, 여럿이면 왼쪽 위로 비껴 찍는다
+        const box = CELL * 0.5;
         for (let i = 0; i < n; i++) {
-          const box = CELL * (n === 1 ? 0.8 : (74 - (n - 1) * 4) / 100);
-          const off = CELL * ((16 + i * 6) / 100);
-          await drawStamp(ctx, views(marks[i].icon), x + off + box / 2, yy + off + box / 2, box);
+          const off = CELL * ((4 + i * 6) / 100);
+          await drawStamp(ctx, views(marks[i].icon), x + CELL - off, yy + CELL - off, box, { corner: true });
         }
       })(),
     );

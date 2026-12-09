@@ -93,8 +93,8 @@ export function StampArt({
 const DOT_SCALE = 2;
 
 /**
- * 도장 그림을 늘리지 않고 원본 크기로 그린다. className·style 은 그림이 놓일 상자이고, 그림은 그 안 가운데에 선다.
- * 직접 올린 그림은 원래 픽셀 크기 그대로(상자보다 크면 상자에 맞춰 줄인다), 도트 그림은 뭉개지지 않는 2배 크기다.
+ * 도장 그림을 늘리지 않고 원본 크기로 그린다. className·style 은 그림이 놓일 상자이고, 그림은 그 안 오른쪽 아래에 붙는다.
+ * 직접 올린 그림은 원래 픽셀 크기 그대로, 도트 그림은 뭉개지지 않는 2배 크기다. 상자보다 크면 상자에 맞춰 줄인다.
  * data-mark 는 그림 자체에 붙여, '꿍' 모션이 그림 크기대로 움직이게 한다.
  */
 export function NaturalStamp({
@@ -109,14 +109,14 @@ export function NaturalStamp({
   style?: CSSProperties;
 }) {
   return (
-    <span aria-hidden className={`flex items-center justify-center ${className ?? ""}`} style={style}>
+    <span aria-hidden className={`flex items-end justify-end ${className ?? ""}`} style={style}>
       {view.kind === "dot" ? (
-        <span
-          data-mark={mark}
-          style={{ display: "inline-block", width: 16 * DOT_SCALE, height: 16 * DOT_SCALE }}
-        >
-          <PixelSprite src={view.src} frames={view.frames} frame={view.frame} scale={DOT_SCALE} />
-        </span>
+        // 상자는 16px 정수배(.cal-stamp-size)라, 2배 크기보다 작으면 상자 크기 그대로여도 픽셀이 깨지지 않는다
+        <StampArt
+          view={view}
+          mark={mark}
+          style={{ width: `min(${16 * DOT_SCALE}px, 100%)`, height: `min(${16 * DOT_SCALE}px, 100%)` }}
+        />
       ) : (
         // 원본 크기를 알아야 하므로 배경 대신 img 로 그린다
         // eslint-disable-next-line @next/next/no-img-element
