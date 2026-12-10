@@ -5,6 +5,8 @@ import { canView, requireViewer } from "@/lib/auth";
 import { requireItemAccess } from "@/lib/spaces";
 import { getLog, listBookmarkedPosts, listCharacterImages, listLogGallery, listPosts, maxRev } from "@/lib/data";
 import { linkedItemsForLog } from "@/lib/log-links";
+import { getSendKeys } from "@/lib/send-key-server";
+import { DEFAULT_SEND_KEYS } from "@/lib/send-key";
 import { parseIdParam } from "@/lib/params";
 import type { GalleryLogRef } from "@/lib/types";
 import { canReadPost, getSecretAccess, getSecretInfo, SECRET_TITLE } from "@/lib/secret";
@@ -48,12 +50,13 @@ async function RoomLoader({ params }: { params: Promise<{ id: string }> }) {
   const rev = await maxRev(id);
   // 방문자는 가진 캐릭터가 없다. (글쓰기 칸도 보이지 않는다)
   const mine = viewer.kind === "member" ? log.characters.filter((c) => c.ownerId === viewer.user.id) : [];
-  const [{ posts, hasMore }, bookmarks, images, gallery, linked] = await Promise.all([
+  const [{ posts, hasMore }, bookmarks, images, gallery, linked, sendKeys] = await Promise.all([
     listPosts(id),
     listBookmarkedPosts(id),
     listCharacterImages(mine.map((c) => c.id)),
     listLogGallery(id, !viewer.showBlurred),
     linkedItemsForLog(viewer, id),
+    viewer.kind === "member" ? getSendKeys(viewer.user.id) : DEFAULT_SEND_KEYS,
   ]);
 
   return (
@@ -70,6 +73,7 @@ async function RoomLoader({ params }: { params: Promise<{ id: string }> }) {
           gallery={gallery.filter((g) => canRead("gallery", g.id, g.secret))}
           linked={linked}
           canViewGallery={canView(viewer, "gallery")}
+          sendKeys={sendKeys}
         />
       </ReadOnlyProvider>
     </ResetOnNavigate>

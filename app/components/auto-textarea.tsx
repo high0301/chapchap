@@ -8,7 +8,7 @@ type Props = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange" | "val
   maxHeight?: string;
 };
 
-/** 내용에 맞춰 높이가 늘어나는 textarea. Enter 는 항상 줄바꿈이다. */
+/** 내용에 맞춰 높이가 늘어나는 textarea. Enter 는 기본으로 줄바꿈이다(onKeyDown 으로 바꿀 수 있다). */
 export function AutoTextarea({ value, onChange, maxHeight = "45vh", className = "", style, ...rest }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
 

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { POST_MAX_LENGTH, characterImageUrl, type ComposerCharacter, type DieSides, type Post } from "@/lib/types";
+import { getInputDevice, isSendKey, subscribeInputDevice, type SendKeys } from "@/lib/send-key";
 import { AutoTextarea } from "@/app/components/auto-textarea";
 import { Button } from "@/app/components/button";
 import { DiceTray, groupDice } from "./dice-tray";
@@ -13,6 +14,8 @@ import { ArrowUp } from "lucide-react";
 type Props = {
   logId: number;
   characters: ComposerCharacter[];
+  /** 내 전송 키 설정. 지금 기기(PC / 모바일)에 맞는 쪽을 쓴다. */
+  sendKeys: SendKeys;
   onPosted: (post: Post) => void;
 };
 
@@ -34,7 +37,7 @@ function storage(key: string) {
   };
 }
 
-export function Composer({ logId, characters, onPosted }: Props) {
+export function Composer({ logId, characters, sendKeys, onPosted }: Props) {
   const draftStore = storage(`rp:draft:${logId}`);
   const speakerStore = storage(`rp:speaker:${logId}`);
 
@@ -49,6 +52,9 @@ export function Composer({ logId, characters, onPosted }: Props) {
   const [error, setError] = useState<string>();
   const restored = useRef(false);
   const router = useRouter();
+  // 전송 키는 설정 → 개인 설정에서 PC / 모바일 따로 고른다. 서버에선 기기를 모르므로 PC 로 그린다.
+  const device = useSyncExternalStore(subscribeInputDevice, getInputDevice, () => "pc" as const);
+  const sendKey = sendKeys[device];
 
   // 작성 중이던 글과 마지막 화자를 복원 (장문이 날아가지 않게).
   // localStorage 는 서버 렌더 때 없으므로 하이드레이션 이후 effect 에서 읽는다.
@@ -119,6 +125,7 @@ export function Composer({ logId, characters, onPosted }: Props) {
   }
 
   const over = text.length > POST_MAX_LENGTH;
+  const sendHint = sendKey === "enter" ? "Enter 로 전송 · Shift+Enter 줄바꿈" : "Ctrl+Enter 로 전송";
   const current = speaker.kind === "character" ? characters.find((c) => c.id === speaker.characterId) : undefined;
   const look = (current && looks[current.id]) ?? {};
   // 프로필 표정을 골랐으면 화자 버튼에도 그 사진을 보여 준다.
@@ -150,6 +157,12 @@ export function Composer({ logId, characters, onPosted }: Props) {
             id="composer"
             value={text}
             onChange={setText}
+            onKeyDown={(e) => {
+              if (!isSendKey(e, sendKey)) return;
+              e.preventDefault();
+              if (!over) send();
+            }}
+            aria-describedby="composer-hint"
             placeholder={speaker.kind === "narration" ? "지문을 입력하세요" : "대사를 입력하세요"}
             className={`w-full px-4 pt-3 text-[15.5px] leading-[1.85] placeholder:text-muted/70 ${
               speaker.kind === "narration" ? "text-center font-bold" : ""
@@ -158,6 +171,9 @@ export function Composer({ logId, characters, onPosted }: Props) {
           <div className="flex items-center justify-between gap-3 px-3 pb-2.5">
             <span className={`text-[11px] tabular-nums ${over ? "text-danger" : "text-muted"}`}>
               {error ? <span className="text-danger">{error}</span> : `${text.length.toLocaleString()} / ${POST_MAX_LENGTH.toLocaleString()}`}
+            </span>
+            <span id="composer-hint" className="ml-auto hidden text-[11px] text-muted md:inline">
+              {sendHint}
             </span>
             <Button
               variant="solid"

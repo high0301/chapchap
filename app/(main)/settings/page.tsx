@@ -11,9 +11,11 @@ import { getSiteSettings, menuIconVersions, pageBgVersions } from "@/lib/site-se
 import { pageBgKey } from "@/lib/home-design";
 import { getVisitorSettings } from "@/lib/visitor";
 import { sql } from "@/lib/db";
+import { getSendKeys } from "@/lib/send-key-server";
 import { PublicSiteSettings } from "./public-site-settings";
 import { RecoverySettings } from "./recovery-settings";
 import { SecretSettings } from "./secret-settings";
+import { SendKeySettings } from "./send-key-settings";
 import { VisitorSettingsForm } from "./visitor-settings";
 import { SiteSettingsForm } from "./site-settings-form";
 import { LogoSettings } from "./logo-settings";
@@ -108,10 +110,18 @@ async function CommonSettings() {
 
 async function PersonalSettings() {
   const user = await requireUser();
-  const rows = await sql<{ id: number; username: string; display_name: string; has_code: boolean }[]>`
-    select id, username, display_name, recovery_code_hash is not null as has_code from users order by id`;
+  const [rows, sendKeys] = await Promise.all([
+    sql<{ id: number; username: string; display_name: string; has_code: boolean }[]>`
+      select id, username, display_name, recovery_code_hash is not null as has_code from users order by id`,
+    getSendKeys(user.id),
+  ]);
   const others = rows
     .filter((r) => r.id !== user.id)
     .map((r) => ({ id: r.id, username: r.username, displayName: r.display_name }));
-  return <RecoverySettings hasCode={rows.some((r) => r.id === user.id && r.has_code)} others={others} />;
+  return (
+    <>
+      <SendKeySettings initial={sendKeys} />
+      <RecoverySettings hasCode={rows.some((r) => r.id === user.id && r.has_code)} others={others} />
+    </>
+  );
 }

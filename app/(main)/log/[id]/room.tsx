@@ -18,6 +18,7 @@ import { playPageFlip } from "@/lib/sfx";
 import type { ComposerCharacter, GalleryLogRef, GalleryThumb, LogLinkedItem, Post } from "@/lib/types";
 import { BookmarkGlyph, BookmarkPanel } from "./bookmark-panel";
 import { Composer } from "./composer";
+import type { SendKeys } from "@/lib/send-key";
 import { ExcerptPosts } from "./excerpt-posts";
 import { GalleryStack } from "./gallery-stack";
 import { LinkedItems } from "./linked-items";
@@ -42,6 +43,8 @@ type Props = {
   linked: LogLinkedItem[];
   /** 갤러리 메뉴로 넘어갈 수 있는지 (갤러리를 열어 두지 않은 방문자는 false) */
   canViewGallery: boolean;
+  /** 내 전송 키 설정 (PC / 모바일) */
+  sendKeys: SendKeys;
 };
 
 const NEAR_BOTTOM_PX = 160;
@@ -70,6 +73,7 @@ export function Room({
   gallery,
   linked,
   canViewGallery,
+  sendKeys,
 }: Props) {
   // 방문자: 읽기와 메모 이모지 반응만 된다. 글쓰기 칸·수정·책갈피 꽂기 등은 숨긴다.
   const readOnly = useReadOnly();
@@ -609,6 +613,7 @@ export function Room({
         <Composer
           logId={log.id}
           characters={myCharacters}
+          sendKeys={sendKeys}
           onPosted={(post) => {
             forceScroll.current = true;
             apply([post]);
