@@ -10,6 +10,7 @@ import { LinkCard } from "@/app/components/link-card";
 import { LinkFields } from "@/app/components/link-fields";
 import { LinkedText } from "@/app/components/linked-text";
 import { FieldLabel } from "@/app/components/field";
+import { HeaderPopup } from "./header-tools";
 import { useReadOnly } from "@/app/components/read-only";
 import { plainText } from "@/lib/chat-links";
 import { formatDateTime } from "@/lib/time";
@@ -89,7 +90,8 @@ export function Handouts({ logId, version }: Props) {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
       if (document.querySelector("dialog[open]")) return;
-      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (!wrapRef.current?.contains(t) && !layerRef.current?.contains(t)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !document.querySelector("dialog[open]")) setOpen(false);
@@ -129,7 +131,7 @@ export function Handouts({ logId, version }: Props) {
   // 모바일에서는 버튼이 오른쪽 끝에 있지 않아 버튼 기준으로 펼치면 화면 왼쪽으로 잘린다.
   // 그래서 md 미만에서는 relative 를 빼서 레이어를 헤더(room.tsx header, relative) 오른쪽에 맞춘다.
   return (
-    <div ref={wrapRef} className="flex items-center md:relative">
+    <div ref={wrapRef} className="flex items-center">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -146,12 +148,14 @@ export function Handouts({ logId, version }: Props) {
         {unread && <span aria-hidden className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-danger ring-2 ring-paper" />}
       </button>
 
+      {/* 버튼 줄(슬라이더) 안에 두면 잘리므로 머리줄에 붙인다 */}
       {open && (
+        <HeaderPopup>
         <div
           ref={layerRef}
           role="region"
           aria-label="핸드아웃"
-          className="absolute top-full right-3 z-40 md:top-[calc(100%+28px)] md:right-0 box-pop flex max-h-[min(70dvh,560px)] w-[min(22rem,calc(100vw-24px))] flex-col overflow-hidden bg-paper"
+          className="absolute top-full right-0 z-40 mt-2 box-pop flex max-h-[min(70dvh,560px)] w-[min(22rem,calc(100vw-24px))] flex-col overflow-hidden bg-paper"
         >
           <div className="rule-b flex h-12 shrink-0 items-center justify-between pr-2 pl-4 [--rule-inset:1rem]">
             <span className="text-[13px] font-semibold">핸드아웃</span>
@@ -208,6 +212,7 @@ export function Handouts({ logId, version }: Props) {
             )}
           </div>
         </div>
+        </HeaderPopup>
       )}
 
       <HandoutViewer

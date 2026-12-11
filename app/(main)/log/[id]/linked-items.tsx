@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Paperclip } from "lucide-react";
 import { dayKey } from "@/lib/time";
 import type { LogLinkedItem } from "@/lib/types";
+import { HeaderPopup } from "./header-tools";
 
 const KIND = {
   document: { label: "Documents", href: (id: number) => `/documents/${id}` },
@@ -19,12 +20,14 @@ export function LinkedItems({ items }: { items: LogLinkedItem[] }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
 
   // 바깥 클릭 / Esc 로 닫기
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (!rootRef.current?.contains(t) && !popRef.current?.contains(t)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -64,7 +67,8 @@ export function LinkedItems({ items }: { items: LogLinkedItem[] }) {
         {items.length}
       </button>
       {open && (
-        <div className="box-pop absolute top-full right-0 z-30 mt-2 w-72 max-w-[calc(100vw-2.5rem)] bg-paper p-1.5">
+        <HeaderPopup>
+        <div ref={popRef} className="box-pop absolute top-full right-0 z-30 mt-2 w-72 max-w-[calc(100vw-2.5rem)] bg-paper p-1.5">
           {groups.map((g) => (
             <section key={g.kind} className="py-1">
               <p className="px-2.5 pb-1 text-[11px] text-muted">{KIND[g.kind].label}</p>
@@ -85,6 +89,7 @@ export function LinkedItems({ items }: { items: LogLinkedItem[] }) {
             </section>
           ))}
         </div>
+        </HeaderPopup>
       )}
     </div>
   );

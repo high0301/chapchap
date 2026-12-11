@@ -23,6 +23,7 @@ import { Handouts } from "./handouts";
 import { LinksPanel } from "./links-panel";
 import { LinkedItems } from "./linked-items";
 import { PageTabs } from "./page-tabs";
+import { HeaderPopupSlot, HeaderTools } from "./header-tools";
 import { ActiveSpace } from "@/app/(main)/nav-links";
 
 type Conn = "connecting" | "live" | "offline";
@@ -84,6 +85,8 @@ export function Room({
   // 배포용: 모바일은 글 칸이 화면을 다 덮어 뒤의 스탠딩이 가려진다. 켜면 스탠딩을 작게 글 앞에 띄운다.
   // (글은 페인마다 따로 받으므로, 로그에 캐릭터가 있으면 버튼을 보인다)
   const [standingFront, setStandingFront] = useState(false);
+  // 머리줄 버튼이 펼치는 팝업을 붙일 자리 (버튼 줄은 슬라이더라 그 안에 두면 잘린다)
+  const [popupSlot, setPopupSlot] = useState<HTMLDivElement | null>(null);
   const hasStanding = log.characters.length > 0;
   // 내 글을 고칠 때 표정을 다시 고를 수 있도록, 내 캐릭터별 표정 이미지.
   const imagesOf = useMemo(() => new Map(myCharacters.map((c) => [c.id, c.images])), [myCharacters]);
@@ -431,8 +434,10 @@ export function Room({
         </div>
         {/* 제목 옆 갤러리 더미. 펼쳐도 헤더 너비의 40% 안에서만 보인다. */}
         <GalleryStack logId={log.id} images={gallery} showGalleryLink={canViewGallery} />
-        <span className="flex-1" />
         <ConnBadge conn={conn} />
+        {/* 좁은 화면에서는 아이콘 버튼 줄을 좌우로 밀어 넘긴다 */}
+        <HeaderPopupSlot value={popupSlot}>
+        <HeaderTools>
         {hasStanding && (
           <button
             onClick={() => setStandingFront((v) => !v)}
@@ -483,21 +488,24 @@ export function Room({
           aria-pressed={excerpting}
           aria-label="발췌"
           title="발췌"
-          className={`flex items-center hover:text-ink ${excerpting ? "text-ink" : "text-muted"}`}
+          className={`${HEADER_ICON} ${excerpting ? "bg-primary text-primary-foreground hover:bg-primary" : ""}`}
         >
           <ExcerptGlyph />
         </button>
         {!readOnly && (
-          <>
-            <ExportButton ids={[log.id]} className={HEADER_ICON}>
-              <Download aria-hidden className="size-4" />
-              <span className="sr-only">PDF로 내보내기</span>
-            </ExportButton>
-            <Link href={`/log/${log.id}/edit`} className={HEADER_ICON} aria-label="로그 수정" title="로그 수정">
-              <Pencil aria-hidden className="size-4" />
-            </Link>
-          </>
+          <ExportButton ids={[log.id]} className={HEADER_ICON}>
+            <Download aria-hidden className="size-4" />
+            <span className="sr-only">PDF로 내보내기</span>
+          </ExportButton>
         )}
+        {!readOnly && (
+          <Link href={`/log/${log.id}/edit`} className={HEADER_ICON} aria-label="로그 수정" title="로그 수정">
+            <Pencil aria-hidden className="size-4" />
+          </Link>
+        )}
+        </HeaderTools>
+        </HeaderPopupSlot>
+        <div ref={setPopupSlot} className="contents" />
       </header>
 
       {personal ? (
