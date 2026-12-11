@@ -13,6 +13,7 @@ import { EmptyState } from "@/app/components/empty-state";
 import { FieldHint, FieldLabel, FormError } from "@/app/components/field";
 import { GalleryViewer } from "@/app/components/gallery-viewer";
 import { playPageFlip } from "@/lib/sfx";
+import { Pager } from "@/app/components/pager";
 import { IMAGE_DROP_ACCEPT, imageRejectMessage } from "@/lib/image-drop";
 import { formatLogDate } from "@/lib/time";
 import {
@@ -21,7 +22,6 @@ import {
   getGalleryViewMode,
   getUploadFolded,
   pageCount,
-  pageNumbers,
   pageSlice,
   setGalleryViewMode,
   setUploadFolded,
@@ -265,7 +265,9 @@ export function GalleryBoard({ spaceId, images, logs, tags, meId, filter, tagFil
               ),
             )}
           </ul>
-          {paged && pages > 1 && <Pager page={page} pages={pages} total={shown.length} onGo={goPage} />}
+          {paged && pages > 1 && (
+            <Pager page={page} pages={pages} total={shown.length} size={GALLERY_PAGE_SIZE} label="갤러리 쪽" onGo={goPage} />
+          )}
         </>
       )}
 
@@ -333,44 +335,6 @@ function PlusIcon() {
   );
 }
 
-/** 쪽 번호 줄. 이전·다음과 번호(가운데는 … 로 줄임). */
-function Pager({ page, pages, total, onGo }: { page: number; pages: number; total: number; onGo: (p: number) => void }) {
-  const from = (page - 1) * GALLERY_PAGE_SIZE + 1;
-  const to = Math.min(page * GALLERY_PAGE_SIZE, total);
-  const btn = "flex h-8 min-w-8 items-center justify-center rounded-full px-2.5 transition-colors disabled:opacity-30";
-  return (
-    <nav aria-label="갤러리 쪽" className="mt-8 flex flex-col items-center gap-2 text-[12px]">
-      <div className="flex flex-wrap items-center justify-center gap-1">
-        <button type="button" onClick={() => onGo(page - 1)} disabled={page <= 1} aria-label="이전 쪽" className={`${btn} text-muted enabled:hover:bg-wash enabled:hover:text-ink`}>
-          ‹
-        </button>
-        {pageNumbers(page, pages).map((p, i) =>
-          p === "…" ? (
-            <span key={`gap${i}`} className="px-1 text-muted">
-              …
-            </span>
-          ) : (
-            <button
-              key={p}
-              type="button"
-              onClick={() => onGo(p)}
-              aria-current={p === page ? "page" : undefined}
-              className={`${btn} tabular-nums ${p === page ? "bg-ink text-paper" : "hover:bg-wash"}`}
-            >
-              {p}
-            </button>
-          ),
-        )}
-        <button type="button" onClick={() => onGo(page + 1)} disabled={page >= pages} aria-label="다음 쪽" className={`${btn} text-muted enabled:hover:bg-wash enabled:hover:text-ink`}>
-          ›
-        </button>
-      </div>
-      <span className="text-[11px] text-muted tabular-nums">
-        {from}–{to} / {total}
-      </span>
-    </nav>
-  );
-}
 
 /** 겹친 두 장: 쪽으로 보기 */
 function PagesIcon() {

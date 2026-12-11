@@ -4,6 +4,8 @@
  */
 
 export const GALLERY_PAGE_SIZE = 20;
+/** 문서·아카이브 목록은 10개씩 쪽으로 나눈다 */
+export const LIST_PAGE_SIZE = 10;
 
 export type GalleryViewMode = "scroll" | "paged";
 
@@ -68,31 +70,40 @@ export function pageNumbers(current: number, total: number, around = 1): (number
 }
 
 // ---------- 올리기 칸 접기 (이 브라우저에 기억한다) ----------
-const UPLOAD_FOLD_KEY = "gallery-upload-folded";
-const foldListeners = new Set<() => void>();
 
-export function getUploadFolded() {
-  try {
-    return localStorage.getItem(UPLOAD_FOLD_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-export function setUploadFolded(folded: boolean) {
-  try {
-    if (folded) localStorage.setItem(UPLOAD_FOLD_KEY, "1");
-    else localStorage.removeItem(UPLOAD_FOLD_KEY);
-  } catch {}
-  foldListeners.forEach((l) => l());
-}
-
-export function subscribeUploadFolded(listener: () => void) {
-  foldListeners.add(listener);
-  const onStorage = (e: StorageEvent) => e.key === UPLOAD_FOLD_KEY && listener();
-  window.addEventListener("storage", onStorage);
-  return () => {
-    foldListeners.delete(listener);
-    window.removeEventListener("storage", onStorage);
+/** 올리기 칸을 접어 둔 상태를 화면마다 따로 기억한다 (갤러리·문서). useSyncExternalStore 와 함께 쓴다. */
+function foldStore(key: string) {
+  const listeners = new Set<() => void>();
+  return {
+    get() {
+      try {
+        return localStorage.getItem(key) === "1";
+      } catch {
+        return false;
+      }
+    },
+    set(folded: boolean) {
+      try {
+        if (folded) localStorage.setItem(key, "1");
+        else localStorage.removeItem(key);
+      } catch {}
+      listeners.forEach((l) => l());
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      const onStorage = (e: StorageEvent) => e.key === key && listener();
+      window.addEventListener("storage", onStorage);
+      return () => {
+        listeners.delete(listener);
+        window.removeEventListener("storage", onStorage);
+      };
+    },
   };
 }
+
+const galleryFold = foldStore("gallery-upload-folded");
+export const getUploadFolded = galleryFold.get;
+export const setUploadFolded = galleryFold.set;
+export const subscribeUploadFolded = galleryFold.subscribe;
+
+export const documentUploadFold = foldStore("documents-upload-folded");

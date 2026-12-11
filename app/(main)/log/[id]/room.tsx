@@ -1,29 +1,28 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { animate } from "animejs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { animate, stagger } from "animejs";
-import { ArrowLeft, Download, Pencil } from "lucide-react";
-import { Button } from "@/app/components/button";
-import { EmptyState } from "@/app/components/empty-state";
-import { ExcerptBar, ExcerptGlyph, ExcerptImageDialog, nextRange, rangeBounds, type ExcerptRange } from "@/app/components/excerpt-image";
+import { ArrowLeft, Columns2, Download, Link2, Pencil, X } from "lucide-react";
+import { ExcerptGlyph } from "@/app/components/excerpt-image";
 import { ExportButton } from "@/app/components/export/export-button";
 import { useReadOnly } from "@/app/components/read-only";
 import { LockMark } from "@/app/components/secret";
 import { StatusDot } from "@/app/components/status-dot";
 import type { LogDetail } from "@/lib/data";
-import { dayKey, formatLogDate } from "@/lib/time";
-import { playPageFlip } from "@/lib/sfx";
-import type { ComposerCharacter, GalleryLogRef, GalleryThumb, LogLinkedItem, Post } from "@/lib/types";
-import { BookmarkGlyph, BookmarkPanel } from "./bookmark-panel";
-import { Composer } from "./composer";
 import type { SendKeys } from "@/lib/send-key";
-import { ExcerptPosts } from "./excerpt-posts";
+import { formatLogDate } from "@/lib/time";
+import { EmptyState } from "@/app/components/empty-state";
+import { MAIN_PAGE_NAME, SHARED_PAGE_NAME, type ComposerCharacter, type GalleryThumb, type LogLinkedItem, type LogPage, type Post } from "@/lib/types";
+import { BookmarkGlyph, BookmarkPanel } from "./bookmark-panel";
+import { ChatPane, type PostListener } from "./chat-pane";
+import { Composer } from "./composer";
 import { GalleryStack } from "./gallery-stack";
+import { Handouts } from "./handouts";
+import { LinksPanel } from "./links-panel";
 import { LinkedItems } from "./linked-items";
-import { PostItem } from "./post-item";
-import { StandingStage } from "./standing-stage";
+import { PageTabs } from "./page-tabs";
 import { ActiveSpace } from "@/app/(main)/nav-links";
 
 type Conn = "connecting" | "live" | "offline";
@@ -32,11 +31,14 @@ type Props = {
   log: LogDetail;
   me: { id: number };
   myCharacters: ComposerCharacter[];
+  /** 메인 페이지의 첫 화면 글 */
   initialPosts: Post[];
   initialRev: number;
   initialHasMore: boolean;
-  /** 책갈피가 꽂힌 글 전부 (아직 불러오지 않은 구간 포함) */
+  /** 책갈피가 꽂힌 글 전부 (모든 페이지, 아직 불러오지 않은 구간 포함) */
   initialBookmarks: Post[];
+  /** 채팅 페이지(탭). 메인은 없다 */
+  initialPages: LogPage[];
   /** 이 로그에 이어진 갤러리 이미지 */
   gallery: GalleryThumb[];
   /** 이 로그를 고른 문서·아카이브 글 */
@@ -45,22 +47,15 @@ type Props = {
   canViewGallery: boolean;
   /** 내 전송 키 설정 (PC / 모바일) */
   sendKeys: SendKeys;
+  /** 통합·개인 방식: 통합 대화를 이 글 id 까지 봤다 */
+  sharedRead: number;
 };
 
-const NEAR_BOTTOM_PX = 160;
-/** 발췌 이미지에 한 번에 담을 수 있는 글 수 (글이 길어 너무 길면 이미지를 만들다 실패한다) */
-const EXCERPT_MAX = 40;
+/** 통합 대화 창의 페인 번호 (책갈피 이동에 쓴다) */
+const SHARED_PANE = -1;
 
-function mergePosts(current: Post[], changes: Post[]) {
-  const map = new Map(current.map((p) => [p.id, p]));
-  for (const p of changes) {
-    const prev = map.get(p.id);
-    if (prev && prev.rev >= p.rev) continue; // 이미 더 최신 버전을 갖고 있음
-    if (p.deleted) map.delete(p.id);
-    else map.set(p.id, p);
-  }
-  return [...map.values()].sort((a, b) => a.id - b.id);
-}
+/** 동시에 나눠 볼 수 있는 페이지 수 */
+const MAX_PANES = 2;
 
 export function Room({
   log,
@@ -70,95 +65,144 @@ export function Room({
   initialRev,
   initialHasMore,
   initialBookmarks,
+  initialPages,
   gallery,
   linked,
   canViewGallery,
   sendKeys,
+  sharedRead,
 }: Props) {
   // 방문자: 읽기와 메모 이모지 반응만 된다. 글쓰기 칸·수정·책갈피 꽂기 등은 숨긴다.
   const readOnly = useReadOnly();
-  const [posts, setPosts] = useState(initialPosts);
-  const [hasMore, setHasMore] = useState(initialHasMore);
-  const [loadingOlder, setLoadingOlder] = useState(false);
   const [conn, setConn] = useState<Conn>("connecting");
-  const [unseen, setUnseen] = useState(0);
   const [bookmarks, setBookmarks] = useState(() => new Map(initialBookmarks.map((p) => [p.id, p])));
   const [panelOpen, setPanelOpen] = useState(false);
+  // 링크 모아보기 (책갈피 목록과 같은 자리에 뜨므로 하나만 연다)
+  const [linksOpen, setLinksOpen] = useState(false);
   const [activeBookmark, setActiveBookmark] = useState<number | null>(null);
-  // 내 글을 고칠 때 표정을 다시 고를 수 있도록, 내 캐릭터별 표정 이미지.
-  const imagesOf = useMemo(() => new Map(myCharacters.map((c) => [c.id, c.images])), [myCharacters]);
-  // 배포용: 로그에서 고른 말풍선 위치. 오른쪽으로 고른 캐릭터의 글만 오른쪽에 붙인다.
-  const bubbleRight = useMemo(
-    () => new Set(log.characters.filter((c) => c.bubbleSide === "right").map((c) => c.id)),
-    [log.characters],
-  );
-  const isRight = useCallback((p: Post) => p.kind === "character" && bubbleRight.has(p.character?.id ?? 0), [bubbleRight]);
-
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
-
-  // 발췌: 범위를 고르는 중인지, 고른 범위(글 id), 이미지 창을 띄웠는지.
-  // 고르는 사이 이전 글을 더 불러와도 범위가 밀리지 않게 id 로 두고, 그릴 때 순서로 바꾼다.
   const [excerpting, setExcerpting] = useState(false);
   // 배포용: 모바일은 글 칸이 화면을 다 덮어 뒤의 스탠딩이 가려진다. 켜면 스탠딩을 작게 글 앞에 띄운다.
+  // (글은 페인마다 따로 받으므로, 로그에 캐릭터가 있으면 버튼을 보인다)
   const [standingFront, setStandingFront] = useState(false);
-  const hasStanding = posts.some((p) => p.standingImageId);
-  const [range, setRange] = useState<ExcerptRange | null>(null);
-  const [making, setMaking] = useState(false);
-  const indexOf = (id: number | null) => (id === null ? null : posts.findIndex((p) => p.id === id));
-  const startIndex = indexOf(range?.start ?? null);
-  const bounds =
-    range && startIndex !== null && startIndex >= 0
-      ? rangeBounds({ start: startIndex, end: range.end === null ? null : indexOf(range.end) })
-      : null;
-  const excerptCount = bounds ? bounds[1] - bounds[0] + 1 : 0;
-  function stopExcerpt() {
-    setExcerpting(false);
-    setRange(null);
-    setMaking(false);
-  }
-  // 발췌 모드는 Esc 로 끈다 (이미지 창이 떠 있으면 창이 먼저 닫힌다).
+  const hasStanding = log.characters.length > 0;
+  // 내 글을 고칠 때 표정을 다시 고를 수 있도록, 내 캐릭터별 표정 이미지.
+  const imagesOf = useMemo(() => new Map(myCharacters.map((c) => [c.id, c.images])), [myCharacters]);
+
+  // ---------- 채팅 페이지 / 나눠 보기 ----------
+
+  const [pages, setPages] = useState(initialPages);
+  /** 페인마다 보고 있는 페이지 (null = 메인). 1개면 한 화면, 2개면 나눠 본다. */
+  const [unifiedPanes, setPanes] = useState<(number | null)[]>([null]);
+
+  // ---------- 통합·개인 방식 ----------
+  // 참가자마다 개인 페이지를 좌우로 놓는다 (상대는 왼쪽, 나는 오른쪽). 통합 대화(메인)는 가운데 플로팅 창.
+  const personal = log.mode === "personal";
+  const columns = useMemo(
+    () =>
+      pages
+        .filter((p) => p.ownerId !== null)
+        .sort((a, b) => Number(a.ownerId === me.id) - Number(b.ownerId === me.id) || a.id - b.id),
+    [pages, me.id],
+  );
+  // 통합 대화에서 상대가 마지막으로 쓴 글 / 아무나 마지막으로 쓴 글 / 내가 어디까지 봤는지
+  const [latestOther, setLatestOther] = useState(() =>
+    Math.max(0, ...initialPosts.filter((p) => p.authorId !== me.id).map((p) => p.id)),
+  );
+  const latestShared = useRef(Math.max(0, ...initialPosts.map((p) => p.id)));
+  // 들어왔을 때 상대가 통합 대화에 새로 말을 걸어 두었으면 통합 창부터 연다. (개인 페이지가 없어도 연다)
+  const [sharedOpen, setSharedOpen] = useState(
+    () => personal && (columns.length === 0 || (!readOnly && latestOther > sharedRead)),
+  );
+  const [sharedSeen, setSharedSeen] = useState(() => (sharedOpen ? latestShared.current : sharedRead));
+  const sharedOpenRef = useRef(sharedOpen);
   useEffect(() => {
-    if (!excerpting || making) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && stopExcerpt();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [excerpting, making]);
+    sharedOpenRef.current = sharedOpen;
+  }, [sharedOpen]);
+
+  /** 통합 대화를 이 글까지 봤다고 남긴다 (회원만) */
+  const markShared = useCallback(
+    (postId: number) => {
+      setSharedSeen((s) => Math.max(s, postId));
+      if (readOnly || !personal || postId <= 0) return;
+      void fetch(`/api/logs/${log.id}/shared-read`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ postId }),
+      }).catch(() => {});
+    },
+    [log.id, personal, readOnly],
+  );
+  // 처음부터 열려 있었으면 본 것으로 남긴다.
+  useEffect(() => {
+    if (sharedOpenRef.current) markShared(latestShared.current);
+  }, [markShared]);
+
+  const openShared = () => {
+    setSharedOpen(true);
+    markShared(latestShared.current);
+  };
+  const sharedUnread = personal && !sharedOpen && latestOther > sharedSeen;
+
+  const panes = personal ? columns.map((p) => p.id) : unifiedPanes;
+  /** 글쓰기 칸이 글을 올릴 페인 (통합·통합·개인 방식에선 발췌할 칸). 내 개인 대화창에서 시작한다. */
+  const [activePane, setActivePane] = useState(() => (personal ? Math.max(0, columns.findIndex((p) => p.ownerId === me.id)) : 0));
+  const active = Math.max(0, Math.min(activePane, panes.length - 1));
+  // 서버에서 받아 온 메인 첫 화면. 처음 뜬 메인 페인이 한 번 쓰고 나면 비운다 (그다음부터는 페인이 직접 받는다).
+  // 첫 화면에 메인을 띄우지 않으면(통합·개인 방식에서 통합 창이 닫힌 채 시작) 나중에 열 때 새로 받는다.
+  const [seed, setSeed] = useState<{ posts: Post[]; hasMore: boolean } | null>(() =>
+    personal && !sharedOpen ? null : { posts: initialPosts, hasMore: initialHasMore },
+  );
+  const takeSeed = useCallback(() => setSeed(null), []);
+
+  const applyPages = useCallback((next: LogPage[]) => {
+    setPages(next);
+    // 지워진 페이지를 보던 페인은 메인으로 돌린다.
+    setPanes((ps) => ps.map((p) => (p === null || next.some((x) => x.id === p) ? p : null)));
+  }, []);
+
+  const setPanePage = (i: number, pageId: number | null) => {
+    setPanes((ps) => ps.map((p, j) => (j === i ? pageId : p)));
+    setActivePane(i);
+  };
+
+  const openSplit = () => {
+    // 오른쪽에는 아직 보고 있지 않은 첫 페이지를 띄운다 (없으면 같은 페이지)
+    const other = [null, ...pages.map((p) => p.id)].find((id) => id !== panes[0]);
+    setPanes([panes[0], other === undefined ? panes[0] : other]);
+    setActivePane(1);
+  };
+  const closePane = (i: number) => {
+    setPanes((ps) => ps.filter((_, j) => j !== i));
+    setActivePane(0);
+  };
+
+  const pageName = (id: number | null) => (id === null ? MAIN_PAGE_NAME : (pages.find((p) => p.id === id)?.name ?? MAIN_PAGE_NAME));
+
+  // ---------- 상태 반영: 받은 글을 책갈피와 모든 페인에 나눠 준다 ----------
+
   const revRef = useRef(initialRev);
-  const knownIds = useRef(new Set(initialPosts.map((p) => p.id)));
-  const animateIds = useRef(new Set<number>());
-  const stickToBottom = useRef(true);
-  const forceScroll = useRef(false);
-  const prependAnchor = useRef<number | null>(null);
+  const listeners = useRef(new Set<PostListener>());
+  const subscribe = useCallback((fn: PostListener) => {
+    listeners.current.add(fn);
+    return () => {
+      listeners.current.delete(fn);
+    };
+  }, []);
 
-  // ---------- 상태 반영 ----------
-
-  // 아직 불러오지 않은(위쪽) 구간의 글이 수정/삭제되면 여기에 모아뒀다가 그 구간을 불러올 때 반영한다.
-  const floorId = useRef(initialHasMore && initialPosts.length ? initialPosts[0].id : 0);
-  const unloadedChanges = useRef(new Map<number, Post>());
-
-  const apply = useCallback((incoming: Post[]) => {
+  const deliver = useCallback((incoming: Post[], force: boolean) => {
     if (incoming.length === 0) return;
-    const changes: Post[] = [];
+    let other = 0;
     for (const p of incoming) {
       revRef.current = Math.max(revRef.current, p.rev);
-      if (p.id < floorId.current) {
-        const prev = unloadedChanges.current.get(p.id);
-        if (!prev || prev.rev < p.rev) unloadedChanges.current.set(p.id, p);
-      } else {
-        changes.push(p);
-      }
+      if (p.pageId !== null || p.deleted) continue;
+      latestShared.current = Math.max(latestShared.current, p.id);
+      if (p.authorId !== me.id) other = Math.max(other, p.id);
     }
-    let added = 0;
-    for (const p of changes) {
-      if (!p.deleted && !knownIds.current.has(p.id)) {
-        knownIds.current.add(p.id);
-        animateIds.current.add(p.id);
-        added++;
-      }
-    }
-    setPosts((cur) => mergePosts(cur, changes));
-    // 책갈피 목록은 불러온 구간과 상관없이 로그 전체를 따라간다.
+    if (other) setLatestOther((n) => Math.max(n, other));
+    // 통합 창을 보고 있는 동안 올라온 글은 본 것으로 남긴다.
+    if (sharedOpenRef.current && (other || incoming.some((p) => p.pageId === null))) markShared(latestShared.current);
+    listeners.current.forEach((fn) => fn(incoming, force));
+    // 책갈피 목록은 불러온 구간·페이지와 상관없이 로그 전체를 따라간다.
     setBookmarks((cur) => {
       const next = new Map(cur);
       for (const p of incoming) {
@@ -169,8 +213,8 @@ export function Room({
       }
       return next;
     });
-    if (added && !stickToBottom.current && !forceScroll.current) setUnseen((n) => n + added);
-  }, []);
+  }, [markShared, me.id]);
+  const apply = useCallback((incoming: Post[]) => deliver(incoming, false), [deliver]);
 
   // ---------- 재동기화: 마지막으로 본 rev 이후 변경분을 가져온다 ----------
 
@@ -210,6 +254,15 @@ export function Room({
     syncRef.current = sync;
   }, [sync]);
 
+  // 페이지 목록·핸드아웃은 바뀌었다는 신호가 오면 다시 받는다.
+  const [handoutVersion, setHandoutVersion] = useState(0);
+  const loadPages = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/logs/${log.id}/pages`, { cache: "no-store" });
+      if (res.ok) applyPages(((await res.json()) as { pages: LogPage[] }).pages);
+    } catch {}
+  }, [applyPages, log.id]);
+
   // ---------- 실시간 연결 (SSE) ----------
 
   useEffect(() => {
@@ -229,7 +282,17 @@ export function Room({
         const { rev } = JSON.parse((e as MessageEvent).data) as { rev: number };
         if (rev > revRef.current) void sync();
       });
-      es.addEventListener("resync", () => void sync());
+      es.addEventListener("meta", (e) => {
+        const { what } = JSON.parse((e as MessageEvent).data) as { what: string };
+        if (what === "pages") void loadPages();
+        else if (what === "handouts") setHandoutVersion((v) => v + 1);
+      });
+      es.addEventListener("resync", () => {
+        void sync();
+        void loadPages();
+        // 끊긴 사이 공개된 핸드아웃도 놓치지 않게
+        setHandoutVersion((v) => v + 1);
+      });
       es.onerror = () => {
         if (!es) return;
         if (es.readyState === EventSource.CLOSED) {
@@ -273,140 +336,12 @@ export function Room({
       document.removeEventListener("visibilitychange", onWake);
       window.removeEventListener("online", onWake);
     };
-  }, [log.id, sync]);
-
-  // ---------- 스크롤 / 등장 모션 ----------
-
-  const scrollToBottom = useCallback((smooth: boolean) => {
-    const el = scrollRef.current;
-    if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" });
-    setUnseen(0);
-  }, []);
-
-  // 들어오면 언제나 맨 아래(가장 최근 글)부터 보여 준다.
-  useLayoutEffect(() => {
-    scrollToBottom(false);
-  }, [scrollToBottom]);
-
-  // 프로필 사진·주사위·글꼴이 늦게 들어와 글 높이가 늘어나도, 맨 아래를 보고 있었다면 맨 아래에 붙여 둔다.
-  useEffect(() => {
-    const el = scrollRef.current;
-    const content = contentRef.current;
-    if (!el || !content) return;
-    const ro = new ResizeObserver(() => {
-      if (stickToBottom.current && prependAnchor.current === null) el.scrollTop = el.scrollHeight;
-    });
-    ro.observe(content);
-    return () => ro.disconnect();
-  }, []);
-
-  useLayoutEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-
-    // 이전 글을 위에 붙였으면 보던 위치를 유지
-    if (prependAnchor.current !== null) {
-      el.scrollTop += el.scrollHeight - prependAnchor.current;
-      prependAnchor.current = null;
-      return;
-    }
-
-    const ids = [...animateIds.current];
-    animateIds.current.clear();
-    const nodes = ids
-      .map((id) => el.querySelector<HTMLElement>(`[data-post-id="${id}"]`))
-      .filter((n): n is HTMLElement => n !== null);
-    if (nodes.length) {
-      animate(nodes, {
-        opacity: [0, 1],
-        translateY: [16, 0],
-        filter: ["blur(3px)", "blur(0px)"],
-        duration: 650,
-        ease: "outCubic",
-        onComplete: (a) => a.revert(),
-      });
-      // 새 글의 주사위는 하나씩 굴러 들어오며 멈춘다.
-      const dice = nodes.flatMap((n) => [...n.querySelectorAll<HTMLElement>("[data-die]")]);
-      if (dice.length) {
-        animate(dice, {
-          opacity: [0, 1],
-          rotate: [-180, 0],
-          scale: [0.4, 1],
-          delay: stagger(70, { start: 180 }),
-          duration: 520,
-          ease: "outBack(1.4)",
-          onComplete: (a) => a.revert(),
-        });
-      }
-    }
-
-    if (forceScroll.current || (nodes.length && stickToBottom.current)) {
-      forceScroll.current = false;
-      scrollToBottom(true);
-    }
-  }, [posts, scrollToBottom]);
-
-  const onScroll = () => {
-    const el = scrollRef.current!;
-    const near = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
-    stickToBottom.current = near;
-    if (near && unseen) setUnseen(0);
-  };
-
-  // ---------- 이전 글 ----------
-
-  /** 이전 글을 한 페이지 불러온다. untilId 를 주면 그 글이 들어올 때까지 이어서 불러온다. */
-  const loadOlder = async (untilId?: number) => {
-    if (loadingOlder || posts.length === 0) return false;
-    setLoadingOlder(true);
-    try {
-      let before = posts[0].id;
-      let more: boolean = hasMore;
-      const got: Post[] = [];
-      do {
-        const res = await fetch(`/api/logs/${log.id}/posts?before=${before}`, { cache: "no-store" });
-        if (!res.ok) throw new Error();
-        const data: { posts: Post[]; hasMore: boolean } = await res.json();
-        got.push(...data.posts);
-        more = data.hasMore;
-        if (data.posts.length === 0) break;
-        before = data.posts[0].id;
-      } while (untilId !== undefined && more && before > untilId);
-      got.forEach((p) => knownIds.current.add(p.id));
-      floorId.current = more && got.length ? before : 0;
-      const pending = [...unloadedChanges.current.values()].filter((p) => p.id >= floorId.current);
-      pending.forEach((p) => unloadedChanges.current.delete(p.id));
-      prependAnchor.current = scrollRef.current?.scrollHeight ?? null;
-      setPosts((cur) => mergePosts(mergePosts(cur, got), pending));
-      setHasMore(more);
-      return true;
-    } catch {
-      alert("이전 글을 불러오지 못했습니다.");
-      return false;
-    } finally {
-      setLoadingOlder(false);
-    }
-  };
-
-  // ---------- 맨 위로 / 맨 아래로 ----------
-
-  const [toTop, setToTop] = useState(0);
-
-  /** 아직 불러오지 않은 이전 글이 있으면 전부 불러온 뒤 첫 글까지 올라간다. */
-  const scrollToTop = async () => {
-    if (hasMore && !(await loadOlder(0))) return;
-    setToTop((n) => n + 1);
-  };
-
-  // 이전 글을 붙인 뒤(위치 보정이 끝난 다음) 올라간다.
-  useEffect(() => {
-    if (toTop) scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-  }, [toTop]);
+  }, [log.id, sync, loadPages]);
 
   // ---------- 책갈피 ----------
 
-  const [jumpTarget, setJumpTarget] = useState<{ id: number } | null>(null);
+  const [jump, setJump] = useState<{ pane: number; postId: number; n: number } | null>(null);
+  const clearJump = useCallback(() => setJump(null), []);
 
   const onBookmark = useCallback(
     async (post: Post) => {
@@ -425,39 +360,55 @@ export function Room({
         apply([data.post]);
       }
       setActiveBookmark(post.id);
+      setLinksOpen(false);
       setPanelOpen(true);
     },
     [apply, log.id, readOnly],
   );
 
-  const jumpTo = async (postId: number) => {
+  /**
+   * 책갈피·링크를 건 글로 간다. 그 글의 페이지를 보고 있는 페인이 없으면 지금 페인을 그 페이지로 바꾼다.
+   * page: 글의 채팅 페이지 (책갈피 목록은 주지 않고 책갈피에서 찾는다)
+   */
+  const jumpTo = (postId: number, page: number | null = bookmarks.get(postId)?.pageId ?? null) => {
     setActiveBookmark(postId);
     // 좁은 화면에선 목록이 글을 가리므로 닫고 이동한다.
-    if (window.matchMedia("(max-width: 639px)").matches) setPanelOpen(false);
-    if (posts.length && postId < posts[0].id && hasMore) {
-      if (!(await loadOlder(postId))) return;
+    if (window.matchMedia("(max-width: 639px)").matches) {
+      setPanelOpen(false);
+      setLinksOpen(false);
     }
-    setJumpTarget({ id: postId });
+    if (personal) {
+      // 통합 대화의 글이면 통합 창을 열고, 개인 페이지 글이면 창을 닫고 그 칸에서 찾는다.
+      const col = columns.findIndex((p) => p.id === page);
+      if (page !== null && col < 0) return;
+      if (page === null) openShared();
+      else {
+        setSharedOpen(false);
+        setActivePane(col);
+      }
+      const pane = page === null ? SHARED_PANE : col;
+      setJump((j) => ({ pane, postId, n: (j?.n ?? 0) + 1 }));
+      return;
+    }
+    let pane = panes.findIndex((p) => (p ?? 0) === (page ?? 0));
+    if (pane < 0) {
+      pane = active;
+      setPanes((ps) => ps.map((p, j) => (j === pane ? page : p)));
+    }
+    setActivePane(pane);
+    setJump((j) => ({ pane, postId, n: (j?.n ?? 0) + 1 }));
   };
 
-  // 이전 글을 붙인 뒤(위치 보정이 끝난 다음) 부드럽게 스크롤하고 잠깐 강조한다.
-  // 이동할 때마다 새 객체를 넣으므로 같은 글로 다시 가도 이 effect 가 다시 돈다.
-  useEffect(() => {
-    if (!jumpTarget) return;
-    const node = scrollRef.current?.querySelector<HTMLElement>(`[data-post-id="${jumpTarget.id}"]`);
-    if (!node) return;
-    node.scrollIntoView({ behavior: "smooth", block: "center" });
-    animate(node, {
-      backgroundColor: ["rgba(250,204,21,0.28)", "rgba(250,204,21,0)"],
-      duration: 2200,
-      delay: 350,
-      ease: "inOutQuad",
-      onComplete: (a) => a.revert(),
-    });
-  }, [jumpTarget]);
-
   const closePanel = useCallback(() => setPanelOpen(false), []);
+  const closeLinks = useCallback(() => setLinksOpen(false), []);
+  const stopExcerpt = useCallback(() => setExcerpting(false), []);
   const bookmarkList = [...bookmarks.values()].sort((a, b) => a.id - b.id);
+  const split = panes.length > 1;
+  // 글쓰기 칸이 글을 올릴 페이지
+  // 통합·개인: 개인 대화창은 주인만 쓰므로, 창이 닫혀 있으면 내 개인 대화창 (참가자가 아니면 통합)
+  const myColumn = columns.find((p) => p.ownerId === me.id);
+  const targetPage = personal ? (sharedOpen ? null : (myColumn?.id ?? null)) : (panes[active] ?? null);
+  const targetName = personal && targetPage === null ? SHARED_PAGE_NAME : pageName(targetPage);
 
   // ---------- 렌더 ----------
 
@@ -465,8 +416,9 @@ export function Room({
     <div className="flex min-h-0 flex-1 flex-col">
       {/* 사이드바가 이 로그의 게시판을 고른 것으로 보이게 */}
       <ActiveSpace id={log.spaceId} />
-      {/* 배포용: 머리줄은 본문 위에 떠 있는 둥근 막대. 동작은 둥근 아이콘 버튼으로 */}
-      <header className="box-soft mx-3 mt-3 flex h-14 shrink-0 items-center gap-2.5 rounded-xl bg-paper/90 pr-2 pl-2 backdrop-blur-md md:mx-6 md:mt-4 md:gap-3 md:pr-3">
+      {/* 배포용: 머리줄은 본문 위에 떠 있는 둥근 막대. 동작은 둥근 아이콘 버튼으로.
+          backdrop-blur 가 쌓임 맥락을 만들어, z 를 주지 않으면 머리줄에서 펼친 팝업(핸드아웃·이어진 글)이 뒤의 글 칸에 가린다. */}
+      <header className="box-soft relative z-30 mx-3 mt-3 flex h-14 shrink-0 items-center gap-2.5 rounded-xl bg-paper/90 pr-2 pl-2 backdrop-blur-md md:mx-6 md:mt-4 md:gap-3 md:pr-3">
         <Link href={`/log?s=${log.spaceId}`} className={HEADER_ICON} aria-label="로그 목록" title="로그 목록">
           <ArrowLeft aria-hidden className="size-4" />
         </Link>
@@ -500,8 +452,24 @@ export function Room({
           </button>
         )}
         <LinkedItems items={linked} />
+        <Handouts logId={log.id} version={handoutVersion} />
         <button
-          onClick={() => setPanelOpen((o) => !o)}
+          onClick={() => {
+            setPanelOpen(false);
+            setLinksOpen((o) => !o);
+          }}
+          aria-expanded={linksOpen}
+          aria-label="링크 모아보기"
+          title="링크 모아보기"
+          className={`${HEADER_ICON} ${linksOpen ? "bg-primary text-primary-foreground hover:bg-primary" : ""}`}
+        >
+          <Link2 aria-hidden className="size-4" />
+        </button>
+        <button
+          onClick={() => {
+            setLinksOpen(false);
+            setPanelOpen((o) => !o);
+          }}
           aria-expanded={panelOpen}
           aria-label={`책갈피 목록 (${bookmarks.size})`}
           title="책갈피"
@@ -511,7 +479,7 @@ export function Room({
           {bookmarks.size}
         </button>
         <button
-          onClick={() => (excerpting ? stopExcerpt() : setExcerpting(true))}
+          onClick={() => setExcerpting((x) => !x)}
           aria-pressed={excerpting}
           aria-label="발췌"
           title="발췌"
@@ -532,80 +500,151 @@ export function Room({
         )}
       </header>
 
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <StandingStage
-          posts={posts}
-          meId={me.id}
-          characters={log.characters}
-          scrollRef={scrollRef}
-          front={standingFront}
-        />
-        <div ref={scrollRef} onScroll={onScroll} className="thin-scroll relative min-h-0 flex-1 overflow-y-auto">
-          {/* 글 칸은 반투명 블러 막을 깔아, 뒤의 스탠딩이 비쳐도 글이 또렷하게 읽힌다. */}
-          <div
-            ref={contentRef}
-            // 발췌 중에는 글을 눌러 범위를 고른다. 글 안의 버튼(책갈피·수정 등)은 눌리지 않게 막는다.
-            onClickCapture={
-              excerpting
-                ? (e) => {
-                    const article = (e.target as HTMLElement).closest<HTMLElement>("[data-post-id]");
-                    if (!article) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setRange((r) => nextRange(r, Number(article.dataset.postId)));
-                  }
-                : undefined
-            }
-            // iOS Safari 는 click 핸들러(onclick)가 걸린 요소 안을 눌러야 click 을 보낸다.
-            // React 는 onClick 에만 onclick 을 걸고 onClickCapture 에는 걸지 않으므로, 빈 onClick 을 함께 둔다.
-            onClick={excerpting ? () => {} : undefined}
-            className={`mx-auto min-h-full ${excerpting ? "cursor-crosshair select-none " : ""} max-w-[52rem] bg-paper/30 pr-5 pl-10 backdrop-blur-md md:px-10 ${
-              // 글쓰기 칸이 없으면(방문자) 글 목록이 화면 맨 아래에 닿으므로 홈 표시줄 높이만큼 더 띄운다.
-              readOnly ? "pb-[calc(2.5rem+env(safe-area-inset-bottom))]" : "pb-10"
-            }`}
-          >
-            {log.prev && <ChainLink dir="prev" log={log.prev} />}
-            {hasMore && (
-              <div className="pt-6 text-center">
-                <Button variant="subtle" size="sm" onClick={() => loadOlder()} disabled={loadingOlder}>
-                  {loadingOlder ? "불러오는 중…" : "이전 글 더 보기"}
-                </Button>
+      {personal ? (
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <ModeTabs sharedOpen={sharedOpen} unread={sharedUnread} onPersonal={() => setSharedOpen(false)} onShared={openShared} />
+          {/* 개인 페이지: 넓은 화면은 좌우, 좁은 화면은 위아래 */}
+          <div className={`flex min-h-0 flex-1 flex-col md:flex-row ${columns.length > 1 ? PANES_GAP : ""}`}>
+            {columns.length === 0 ? (
+              <div className="flex flex-1 items-center justify-center px-6">
+                <EmptyState>로그에 캐릭터를 고르면 참가자마다 개인 페이지가 생깁니다.</EmptyState>
               </div>
-            )}
-            {posts.length === 0 && (
-              <EmptyState>{readOnly ? "아직 글이 없습니다." : "첫 글을 남겨 보세요."}</EmptyState>
-            )}
-            {posts.map((p, i) => {
-              const showDay = i === 0 || dayKey(posts[i - 1].createdAt) !== dayKey(p.createdAt);
-              return (
-                <Fragment key={p.id}>
-                  {showDay && <DayDivider iso={p.createdAt} />}
-                  <PostItem
-                    post={p}
-                    mine={p.authorId === me.id}
-                    logId={log.id}
+            ) : (
+              columns.map((page, i) => (
+                <div
+                  key={page.id}
+                  className={`flex min-h-0 min-w-0 flex-1 ${columns.length > 1 ? PANE_CARD : ""}`}
+                >
+                  <ChatPane
+                    log={log}
+                    me={me}
+                    pageId={page.id}
+                    initial={null}
+                    onSeedUsed={takeSeed}
+                    subscribe={subscribe}
                     onChanged={apply}
                     onBookmark={onBookmark}
-                    images={imagesOf.get(p.character?.id ?? 0)}
-                    selected={!!bounds && i >= bounds[0] && i <= bounds[1]}
-                    right={isRight(p)}
+                    imagesOf={imagesOf}
+                    // 가는 선은 글쓰기 칸이 가리키는 내 대화창에만
+                    active={!sharedOpen && page.ownerId === me.id}
+                    split={columns.length > 1}
+                    onActivate={() => setActivePane(i)}
+                    excerpting={excerpting && !sharedOpen && i === active}
+                    onStopExcerpt={stopExcerpt}
+                    jump={jump?.pane === i ? jump : null}
+                    onJumpDone={clearJump}
+                    standingFront={standingFront}
+                    tabs={<ColumnLabel name={page.name} mine={page.ownerId === me.id} />}
                   />
-                </Fragment>
-              );
-            })}
-            {log.next && <ChainLink dir="next" log={log.next} />}
+                </div>
+              ))
+            )}
           </div>
+          {sharedOpen && (
+            <SharedOverlay onClose={() => setSharedOpen(false)} closable={!excerpting}>
+              <ChatPane
+                log={log}
+                me={me}
+                pageId={null}
+                initial={seed}
+                onSeedUsed={takeSeed}
+                subscribe={subscribe}
+                onChanged={apply}
+                onBookmark={onBookmark}
+                imagesOf={imagesOf}
+                active
+                split={false}
+                onActivate={() => {}}
+                excerpting={excerpting}
+                onStopExcerpt={stopExcerpt}
+                jump={jump?.pane === SHARED_PANE ? jump : null}
+                onJumpDone={clearJump}
+                standingFront={standingFront}
+                tabs={
+                  <div className="rule-b flex h-12 shrink-0 items-center justify-between pr-2 pl-4 [--rule-inset:1rem] md:pl-6 md:[--rule-inset:1.5rem]">
+                    <span className="flex items-center gap-2">
+                      <span className="text-[14px] font-semibold">{SHARED_PAGE_NAME}</span>
+                      <span className="text-[11px] text-muted">함께 나누는 대화</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSharedOpen(false)}
+                      aria-label="통합 대화 닫기"
+                      title="닫기"
+                      className={HEADER_ICON}
+                    >
+                      <X aria-hidden className="size-4" />
+                    </button>
+                  </div>
+                }
+              />
+            </SharedOverlay>
+          )}
         </div>
-        <ScrollJumps onTop={scrollToTop} onBottom={() => scrollToBottom(true)} busy={loadingOlder} />
+      ) : (
+      /* 나눠 보면 넓은 화면은 좌우, 좁은 화면은 위아래로 놓는다. */
+      <div className={`flex min-h-0 flex-1 flex-col md:flex-row ${split ? PANES_GAP : ""}`}>
+        {panes.map((pageId, i) => (
+          <div
+            key={`${i}:${pageId ?? 0}`}
+            className={`flex min-h-0 min-w-0 flex-1 ${split ? PANE_CARD : ""}`}
+          >
+            <ChatPane
+              log={log}
+              me={me}
+              pageId={pageId}
+              initial={pageId === null ? seed : null}
+              onSeedUsed={takeSeed}
+              subscribe={subscribe}
+              onChanged={apply}
+              onBookmark={onBookmark}
+              imagesOf={imagesOf}
+              active={i === active}
+              split={split}
+              onActivate={() => setActivePane(i)}
+              // 발췌는 글쓰기 칸이 가리키는 페인에서만 고른다.
+              excerpting={excerpting && i === active}
+              onStopExcerpt={stopExcerpt}
+              jump={jump?.pane === i ? jump : null}
+              onJumpDone={clearJump}
+              standingFront={standingFront}
+              tabs={
+                <PageTabs
+                  logId={log.id}
+                  pages={pages}
+                  value={pageId}
+                  onChange={(id) => setPanePage(i, id)}
+                  onPagesChanged={applyPages}
+                  actions={
+                    i === 0 && !split ? (
+                      <button
+                        type="button"
+                        onClick={openSplit}
+                        title="두 페이지 나란히 보기"
+                        aria-label="두 페이지 나란히 보기"
+                        className={PANE_ICON}
+                      >
+                        <Columns2 aria-hidden className="size-4" />
+                      </button>
+                    ) : split && panes.length === MAX_PANES ? (
+                      <button
+                        type="button"
+                        onClick={() => closePane(i)}
+                        title="이 페이지 닫기"
+                        aria-label="이 페이지 닫기"
+                        className={PANE_ICON}
+                      >
+                        <X aria-hidden className="size-4" />
+                      </button>
+                    ) : null
+                  }
+                />
+              }
+            />
+          </div>
+        ))}
       </div>
 
-      {unseen > 0 && (
-        <button
-          onClick={() => scrollToBottom(true)}
-          className={`absolute left-1/2 ${readOnly ? "bottom-6" : "bottom-[150px]"} z-10 -translate-x-1/2 box-pop rounded-full bg-paper px-4 py-1.5 text-xs`}
-        >
-          새 글 {unseen} ↓
-        </button>
       )}
 
       {/* 방문자에게는 글쓰기 칸을 통째로 빼서, 글 목록이 화면 아래까지 이어진다. */}
@@ -614,36 +653,20 @@ export function Room({
           logId={log.id}
           characters={myCharacters}
           sendKeys={sendKeys}
-          onPosted={(post) => {
-            forceScroll.current = true;
-            apply([post]);
-          }}
+          pageId={targetPage}
+          pageLabel={personal || split || pages.length > 0 ? targetName : undefined}
+          onPosted={(post) => deliver([post], true)}
         />
       )}
 
-      {excerpting && (
-        <ExcerptBar
-          range={range}
-          count={excerptCount}
-          max={EXCERPT_MAX}
-          unit="개"
-          onMake={() => setMaking(true)}
-          onCancel={stopExcerpt}
-          // 글쓰기 칸을 가리지 않게 그 위에 띄운다
-          className={readOnly ? undefined : "bottom-[170px]"}
+      {linksOpen && (
+        <LinksPanel
+          logId={log.id}
+          pageName={pages.length > 0 ? (id) => (personal && id === null ? SHARED_PAGE_NAME : pageName(id)) : null}
+          onClose={closeLinks}
+          onJump={jumpTo}
         />
       )}
-      {making && bounds && (
-        <ExcerptImageDialog
-          title={log.title ?? "무제"}
-          subtitle={formatLogDate(log.logDate)}
-          fileName={`log-${log.id}-${posts[bounds[0]].id}-${posts[bounds[1]].id}`}
-          onClose={() => setMaking(false)}
-        >
-          <ExcerptPosts posts={posts.slice(bounds[0], bounds[1] + 1)} isRight={isRight} />
-        </ExcerptImageDialog>
-      )}
-
       {panelOpen && (
         <BookmarkPanel
           logId={log.id}
@@ -663,66 +686,94 @@ export function Room({
 const HEADER_ICON =
   "flex size-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-wash hover:text-ink";
 
-/**
- * 순서대로 이어진 앞 / 뒤 로그로 가는 줄. 글 목록의 맨 위와 맨 아래에 둔다.
- * 로그 목록이 최신을 왼쪽, 과거를 오른쪽에 두므로 이전 로그는 오른쪽(→), 다음 로그는 왼쪽(←)으로 가리킨다.
- */
-function ChainLink({ dir, log }: { dir: "prev" | "next"; log: GalleryLogRef }) {
-  const prev = dir === "prev";
-  return (
-    <Link
-      href={`/log/${log.id}`}
-      onClick={() => void playPageFlip()}
-      className={`group flex items-center gap-2 rounded-xl bg-wash/70 px-4 py-3 text-[13px] text-muted transition-colors hover:bg-wash hover:text-ink ${
-        prev ? "mt-4 justify-end" : "mt-8"
-      }`}
-    >
-      {!prev && <span aria-hidden>←</span>}
-      <span className="label-caps shrink-0 text-[10px]">{prev ? "이전 로그" : "다음 로그"}</span>
-      <span className="shrink-0 tabular-nums">{formatLogDate(log.logDate)}</span>
-      <span className="truncate font-medium text-ink">{log.title ?? "무제"}</span>
-      {prev && <span aria-hidden>→</span>}
-    </Link>
-  );
-}
+/** 페인 탭 줄의 작은 둥근 아이콘 버튼 (나란히 보기·닫기) */
+const PANE_ICON =
+  "flex size-8 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-wash hover:text-ink";
+/** 배포용: 나눠 볼 때는 선 대신 페인마다 옅은 그림자 상자로 띄운다 */
+const PANES_GAP = "gap-3 p-3 md:px-6";
+const PANE_CARD = "box-soft overflow-hidden bg-paper";
 
-/**
- * 맨 위로 / 맨 아래로 화살표.
- * 모바일은 글 칸이 좁아 오른쪽에 두면 본문을 가리므로 왼쪽 여백에 붙이고,
- * 넓은 화면에서는 오른쪽(스크롤바와 겹치지 않게 조금 띄운 자리)에 둔다.
- */
-function ScrollJumps({ onTop, onBottom, busy }: { onTop: () => void; onBottom: () => void; busy: boolean }) {
-  const cls =
-    "flex size-8 items-center justify-center rounded-full bg-paper/85 text-muted shadow-md backdrop-blur-sm transition-colors hover:bg-primary hover:text-primary-foreground disabled:opacity-40 md:size-9";
+/** 통합·개인 방식의 위쪽 탭: 개인(좌우 페이지) / 통합(가운데 창). 상대가 통합에 말을 걸었으면 점을 띄운다. */
+function ModeTabs({
+  sharedOpen,
+  unread,
+  onPersonal,
+  onShared,
+}: {
+  sharedOpen: boolean;
+  unread: boolean;
+  onPersonal: () => void;
+  onShared: () => void;
+}) {
+  // 배포용: 둘 중 하나를 고르는 seg 묶음. 고른 쪽은 흰 바탕이 떠오른다
+  const tab = (on: boolean) =>
+    `flex items-center gap-1.5 px-4 text-[13px] transition-colors ${on ? "bg-paper font-medium text-ink shadow-sm" : "text-muted hover:text-ink"}`;
   return (
-    <div className="absolute top-1/2 left-1 z-10 flex -translate-y-1/2 flex-col gap-1.5 md:right-6 md:left-auto">
-      <button type="button" onClick={onTop} disabled={busy} title="맨 위로" aria-label="맨 위로" className={cls}>
-        <Chevron up />
+    <div className="flex h-12 shrink-0 items-center justify-center">
+      <div role="tablist" aria-label="화면" className="seg flex h-8">
+      <button type="button" role="tab" aria-selected={!sharedOpen} onClick={onPersonal} className={tab(!sharedOpen)}>
+        개인
       </button>
-      <button type="button" onClick={onBottom} title="맨 아래로" aria-label="맨 아래로" className={cls}>
-        <Chevron />
+      <button type="button" role="tab" aria-selected={sharedOpen} onClick={onShared} className={tab(sharedOpen)}>
+        {SHARED_PAGE_NAME}
+        {unread && (
+          <span className="relative flex size-1.5" aria-label="새 대화">
+            <span className="absolute inline-flex size-full animate-ping rounded-full bg-danger opacity-60" />
+            <span className="relative inline-flex size-1.5 rounded-full bg-danger" />
+          </span>
+        )}
       </button>
+      </div>
     </div>
   );
 }
 
-function Chevron({ up }: { up?: boolean }) {
+/** 개인 페이지 칸 위의 이름 줄 */
+function ColumnLabel({ name, mine }: { name: string; mine: boolean }) {
   return (
-    <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden>
-      {/* 끝에 가로줄을 둬서 '한 칸'이 아니라 '끝까지'임을 나타낸다 */}
-      <path d={up ? "M3 3.5h10M4 11l4-4 4 4" : "M3 12.5h10M4 5l4 4 4-4"} />
-    </svg>
-  );
-}
-
-function DayDivider({ iso }: { iso: string }) {
-  // 배포용: 선 없이 가운데 작은 알약
-  return (
-    <div className="flex justify-center pt-8 pb-3" role="separator">
-      <span className="rounded-full bg-wash px-3 py-1 text-[11px] tracking-wider text-muted tabular-nums">{dayKey(iso)}</span>
+    <div className="rule-b flex h-11 shrink-0 items-center gap-2 px-4 [--rule-inset:1rem] md:px-6 md:[--rule-inset:1.5rem]">
+      <span className="truncate text-[13px] font-semibold">{name}</span>
+      {mine && <span className="chip px-2 py-0.5 text-[10.5px] text-muted">나</span>}
     </div>
   );
 }
+
+/**
+ * 통합 대화 창. 개인 페이지들 위 가운데에 떠서 뒤를 가린다.
+ * 바깥(어두운 막)을 누르거나 Esc 로 닫힌다. 발췌 중에는 Esc 가 발췌를 먼저 끈다.
+ */
+function SharedOverlay({ children, onClose, closable }: { children: React.ReactNode; onClose: () => void; closable: boolean }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = boxRef.current;
+    const a = el ? animate(el, { opacity: [0, 1], translateY: [18, 0], scale: [0.985, 1], duration: 340, ease: "outCubic" }) : null;
+    return () => {
+      a?.revert();
+    };
+  }, []);
+  useEffect(() => {
+    if (!closable) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [closable, onClose]);
+  return (
+    <div className="absolute inset-x-0 top-12 bottom-0 z-30">
+      <div aria-hidden className="absolute inset-0 bg-ink/25 backdrop-blur-[2px]" onClick={onClose} />
+      <div
+        ref={boxRef}
+        role="dialog"
+        aria-label={`${SHARED_PAGE_NAME} 대화`}
+        className="box-pop absolute inset-x-2 top-3 bottom-3 flex flex-col overflow-hidden rounded-xl bg-paper md:inset-x-auto md:left-1/2 md:w-[min(56rem,calc(100%-4rem))] md:-translate-x-1/2"
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
 
 function ConnBadge({ conn }: { conn: Conn }) {
   const label = conn === "live" ? "실시간 연결됨" : conn === "connecting" ? "연결 중" : "연결 끊김 · 재시도 중";

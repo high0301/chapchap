@@ -14,7 +14,9 @@ export const CHANNEL = "log_events";
 const PROBE_INTERVAL_MS = 15_000;
 const PROBE_TIMEOUT_MS = 8_000;
 
-export type RealtimeEvent = { type: "change"; rev: number } | { type: "resync" };
+/** meta: 글이 아닌 로그 부속물(채팅 페이지·핸드아웃)이 바뀌었다는 신호. 클라이언트가 목록을 다시 받는다. */
+export type RealtimeMeta = "pages" | "handouts";
+export type RealtimeEvent = { type: "change"; rev: number } | { type: "resync" } | { type: "meta"; what: RealtimeMeta };
 type Listener = (e: RealtimeEvent) => void;
 
 type State = {
@@ -37,7 +39,7 @@ function broadcastResync() {
 }
 
 function onPayload(payload: string) {
-  let msg: { logId?: unknown; rev?: unknown; probe?: unknown };
+  let msg: { logId?: unknown; rev?: unknown; probe?: unknown; meta?: unknown };
   try {
     msg = JSON.parse(payload);
   } catch {
@@ -45,6 +47,11 @@ function onPayload(payload: string) {
   }
   if (typeof msg.probe === "string") {
     if (state.probe?.id === msg.probe) state.probe = null;
+    return;
+  }
+  if (typeof msg.logId === "number" && (msg.meta === "pages" || msg.meta === "handouts")) {
+    const what = msg.meta;
+    state.listeners.get(msg.logId)?.forEach((fn) => fn({ type: "meta", what }));
     return;
   }
   if (typeof msg.logId !== "number" || typeof msg.rev !== "number") return;
@@ -100,4 +107,9 @@ export async function subscribe(logId: number, fn: Listener) {
     listeners.delete(fn);
     if (listeners.size === 0 && state.listeners.get(logId) === listeners) state.listeners.delete(logId);
   };
+}
+
+/** 커밋되면 이 로그를 보고 있는 사람들에게 meta 신호를 보낸다. (트랜잭션 밖이면 바로) */
+export async function notifyMeta(logId: number, what: RealtimeMeta) {
+  await sql`select pg_notify(${CHANNEL}, ${JSON.stringify({ logId, meta: what })})`;
 }

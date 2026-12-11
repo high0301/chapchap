@@ -41,7 +41,9 @@ function parseForm(form: FormData) {
   if (category !== null && category.length > LOG_CATEGORY_MAX) return { error: CATEGORY_TOO_LONG } as const;
   const prev = String(form.get("prevLogId") ?? "");
   const prevLogId = /^\d{1,9}$/.test(prev) ? Number(prev) : null;
-  return { date, title: title || null, characterIds, sides, bubbleSides, category, prevLogId } as const;
+  // 화면 방식. personal(통합·개인): 참가자별 개인 대화창 좌우 + 통합 대화 플로팅 창
+  const mode = form.get("mode") === "personal" ? "personal" : "unified";
+  return { date, title: title || null, characterIds, sides, bubbleSides, category, prevLogId, mode } as const;
 }
 
 const CATEGORY_TOO_LONG = `카테고리 이름은 ${LOG_CATEGORY_MAX}자까지 쓸 수 있습니다.`;
@@ -99,9 +101,9 @@ export async function createLog(rawSpaceId: number, _prev: LogFormState, form: F
     const error = await checkPrev(tx, null, input.prevLogId);
     if (error) return { error };
     const [log] = await tx<{ id: number }[]>`
-      insert into logs (space_id, title, log_date, created_by, prev_log_id, category_id, secret, secret_password)
+      insert into logs (space_id, title, log_date, created_by, prev_log_id, category_id, secret, secret_password, mode)
       values (${spaceId}, ${input.title}, ${input.date}, ${user.id}, ${input.prevLogId}, ${await categoryId(tx, spaceId, input.category)},
-        ${s.secret ?? false}, ${s.password ?? null})
+        ${s.secret ?? false}, ${s.password ?? null}, ${input.mode})
       returning id`;
     if (input.characterIds.length) {
       await tx`
@@ -131,7 +133,7 @@ export async function updateLog(logId: number, _prev: LogFormState, form: FormDa
     if (prevError) return prevError;
     await tx`
       update logs set title = ${input.title}, log_date = ${input.date}, prev_log_id = ${input.prevLogId},
-        category_id = ${await categoryId(tx, found.space_id, input.category)},
+        category_id = ${await categoryId(tx, found.space_id, input.category)}, mode = ${input.mode},
         secret = ${s.secret ?? tx`secret`}, secret_password = ${s.password === undefined ? tx`secret_password` : s.password}, updated_at = now()
       where id = ${logId}`;
     // 비밀번호가 바뀌었으면 전에 맞힌 사람도 다시 입력해야 한다

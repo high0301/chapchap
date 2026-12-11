@@ -1,17 +1,22 @@
 import "server-only";
 import path from "node:path";
 import { Fragment, type ReactNode } from "react";
-import { Document, Font, Link, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
+import { Document, Font, Image, Link, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import { linkText } from "../board-links";
 import { splitLinks } from "../chat-links";
 import type { ChatItem, ChatSpeaker } from "../chat-parse";
 import { CHAT_FORMATS } from "../chat-parse";
 import type { LogDetail } from "../data";
+import type { ExportHandout } from "../handouts";
 import { dayKey, formatLogDate, formatShort, formatTime } from "../time";
-import type { BoardComment, BoardMemo, BoardPost, Bookmark, Post } from "../types";
+import type { BoardComment, BoardLink, BoardMemo, BoardPost, Bookmark, Post } from "../types";
 import { formatDice } from "./shared";
 
-export type PdfLog = LogDetail & { posts: Post[] };
+/**
+ * pageName: 탭(채팅 페이지)으로 나뉜 로그의 한 탭만 담을 때 그 탭 이름
+ * handouts: 끝에 붙일 핸드아웃 · handoutsOnly: 글 없이 핸드아웃만 담는 문서 (탭으로 나뉜 로그)
+ */
+export type PdfLog = LogDetail & { posts: Post[]; pageName?: string; handouts?: ExportHandout[]; handoutsOnly?: boolean };
 /** 아카이브 글 한 건. memos·comments 는 담지 않을 때 빈 배열 */
 export type PdfBoardPost = BoardPost & { items: ChatItem[]; speakers: ChatSpeaker[]; memos: BoardMemo[]; comments: BoardComment[] };
 
@@ -83,6 +88,9 @@ const s = StyleSheet.create({
   comment: { paddingVertical: 7, borderBottomWidth: 0.5, borderBottomColor: LINE_SOFT },
   link: { color: INK, textDecoration: "underline" },
   postLinks: { marginTop: 6, fontSize: 9, lineHeight: 1.6 },
+  handout: { paddingTop: 14, paddingBottom: 16, borderBottomWidth: 0.5, borderBottomColor: LINE_SOFT },
+  handoutTitle: { fontSize: 13, fontWeight: 700, lineHeight: 1.4 },
+  handoutImage: { marginTop: 8, maxHeight: 420, objectFit: "contain", objectPosition: "left" },
   footer: {
     position: "absolute",
     bottom: 30,
@@ -137,6 +145,7 @@ function PostView({ post }: { post: Post }) {
       <View id={postAnchor(post.id)} style={s.post}>
         {post.body !== "" && <Text style={s.narration}>{post.body}</Text>}
         {dice}
+        <LinkList links={post.links} center />
         <Text style={s.narrationMeta}>{time}</Text>
         {bookmark && <BookmarkNotes bookmark={bookmark} center />}
       </View>
@@ -151,7 +160,25 @@ function PostView({ post }: { post: Post }) {
       </View>
       {post.body !== "" && <Text style={s.body}>{post.body}</Text>}
       {dice}
+      <LinkList links={post.links} />
       {bookmark && <BookmarkNotes bookmark={bookmark} />}
+    </View>
+  );
+}
+
+/** 로그 글·핸드아웃에 건 링크: 이름(누르면 열림)과 주소 */
+function LinkList({ links, center }: { links: BoardLink[]; center?: boolean }) {
+  if (links.length === 0) return null;
+  return (
+    <View style={[s.postLinks, center ? { alignItems: "center" } : {}]}>
+      {links.map((l, i) => (
+        <Text key={i}>
+          <Link src={l.url} style={s.link}>
+            {linkText(l)}
+          </Link>
+          {l.label && <Text style={{ color: MUTED }}>  {l.url}</Text>}
+        </Text>
+      ))}
     </View>
   );
 }
@@ -182,22 +209,25 @@ function BookmarkIndex({ posts }: { posts: Post[] }) {
 /** 글 하나가 차지하는 대략의 분량 (splitLong 용) */
 function postWeight(post: Post) {
   const notes = post.bookmark ? 40 + post.bookmark.notes.reduce((n, note) => n + note.body.length + 40, 0) : 0;
-  return ITEM_CHARS + post.body.length + (post.dice ? 30 : 0) + notes;
+  return ITEM_CHARS + post.body.length + (post.dice ? 30 : 0) + notes + post.links.length * 60;
 }
 
 function LogPages({ log, siteTitle }: { log: PdfLog; siteTitle: string }) {
-  const title = log.title ?? "무제";
+  const title = log.pageName ? `${log.title ?? "무제"} · ${log.pageName}` : (log.title ?? "무제");
   const marked = log.posts.filter((p) => p.bookmark);
   const parts = splitLong(log.posts.length, (i) => postWeight(log.posts[i]));
-  return parts.map(([start, end], part) => (
+  const handouts = log.handouts?.length ? (
+    <Sheet key="handouts" footer={`${formatLogDate(log.logDate)} ${title}`}>
+      {log.handoutsOnly && <LogHead log={log} title={title} siteTitle={siteTitle} />}
+      <HandoutList handouts={log.handouts} />
+    </Sheet>
+  ) : null;
+  if (log.handoutsOnly) return handouts;
+  const sheets = parts.map(([start, end], part) => (
     <Sheet key={start} footer={`${formatLogDate(log.logDate)} ${title}`}>
       {part === 0 && (
         <>
-          <Text style={s.label}>{siteTitle.toUpperCase()} · LOG</Text>
-          <Text style={s.date}>{formatLogDate(log.logDate)}</Text>
-          <Text style={s.title}>{title}</Text>
-          {log.characters.length > 0 && <Text style={s.cast}>등장 · {log.characters.map((c) => c.name).join(", ")}</Text>}
-          <View style={s.rule} />
+          <LogHead log={log} title={title} siteTitle={siteTitle} />
           {marked.length > 0 && <BookmarkIndex posts={marked} />}
 
           {log.posts.length === 0 && <Text style={s.empty}>남겨진 글이 없습니다.</Text>}
@@ -222,6 +252,44 @@ function LogPages({ log, siteTitle }: { log: PdfLog; siteTitle: string }) {
       })}
     </Sheet>
   ));
+  return [...sheets, handouts];
+}
+
+function LogHead({ log, title, siteTitle }: { log: PdfLog; title: string; siteTitle: string }) {
+  return (
+    <>
+      <Text style={s.label}>{siteTitle.toUpperCase()} · LOG</Text>
+      <Text style={s.date}>{formatLogDate(log.logDate)}</Text>
+      <Text style={s.title}>{title}</Text>
+      {log.characters.length > 0 && <Text style={s.cast}>등장 · {log.characters.map((c) => c.name).join(", ")}</Text>}
+      <View style={s.rule} />
+    </>
+  );
+}
+
+/** 공개한 핸드아웃: 제목, 그림, 설명(링크는 눌러서 연다) */
+function HandoutList({ handouts }: { handouts: ExportHandout[] }) {
+  return (
+    <>
+      <Text style={s.section}>HANDOUTS · {handouts.length}</Text>
+      {handouts.map((h, i) => (
+        <View key={i} style={s.handout}>
+          {/* 제목만 쪽 끝에 홀로 남지 않도록 */}
+          <View minPresenceAhead={60}>
+            <Text style={s.handoutTitle}>{h.title}</Text>
+            <Text style={s.noteMeta}>
+              {h.createdByName ? `${h.createdByName} · ` : ""}
+              {formatShort(h.updatedAt)}
+            </Text>
+          </View>
+          {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image 에는 alt 가 없다 */}
+          {h.image && <Image src={{ data: h.image, format: "jpg" }} style={s.handoutImage} />}
+          {h.body !== "" && <Text style={{ marginTop: 8 }}>{linked(h.body)}</Text>}
+          <LinkList links={h.links} />
+        </View>
+      ))}
+    </>
+  );
 }
 
 /**
@@ -274,11 +342,12 @@ function Footer({ text }: { text: string }) {
 
 /** 로그마다 새 쪽에서 시작하는 PDF 한 파일 */
 export function renderLogsPdf(logs: PdfLog[], siteTitle: string) {
-  const title = logs.length === 1 ? (logs[0].title ?? "무제") : `로그 ${logs.length}개`;
+  const one = logs[0];
+  const title = logs.length > 1 ? `로그 ${logs.length}개` : [one.title ?? "무제", one.pageName].filter(Boolean).join(" · ");
   return renderToBuffer(
     <Document title={title} creator={siteTitle} producer={siteTitle} language="ko">
-      {logs.map((log) => (
-        <LogPages key={log.id} log={log} siteTitle={siteTitle} />
+      {logs.map((log, i) => (
+        <LogPages key={i} log={log} siteTitle={siteTitle} />
       ))}
     </Document>,
   );

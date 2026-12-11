@@ -1,4 +1,6 @@
 import { HttpError, json, optionalId, parseId, readJson, route } from "@/lib/http";
+import { readLinks } from "@/lib/board-links";
+import { LOG_LINKS_MAX } from "@/lib/types";
 import { deletePost, editPost, validateBody } from "@/lib/posts";
 
 type Ctx = RouteContext<"/api/logs/[id]/posts/[postId]">;
@@ -13,7 +15,7 @@ async function idsFrom(ctx: Ctx) {
 
 export const PATCH = route<Ctx>(async (req, user, ctx) => {
   const { logId, postId } = await idsFrom(ctx);
-  // 비우는 것은 주사위가 있는 글에만 허용된다 (editPost 의 조건에서 걸러짐).
+  // 비우는 것은 주사위나 링크가 있는 글에만 허용된다 (editPost 의 조건에서 걸러짐).
   const data = await readJson(req);
   const body = validateBody(data.body, { allowEmpty: true });
   // 표정은 보냈을 때만 바꾼다 (없으면 그대로).
@@ -21,7 +23,14 @@ export const PATCH = route<Ctx>(async (req, user, ctx) => {
     "standingImageId" in data || "avatarImageId" in data
       ? { standingImageId: optionalId(data.standingImageId), avatarImageId: optionalId(data.avatarImageId) }
       : undefined;
-  const post = await editPost(user.id, logId, postId, body, look);
+  // 링크도 보냈을 때만 바꾼다.
+  let links;
+  if ("links" in data) {
+    const l = readLinks(data.links, LOG_LINKS_MAX);
+    if ("error" in l) throw new HttpError(400, l.error);
+    links = l.links;
+  }
+  const post = await editPost(user.id, logId, postId, body, look, links);
   return json({ post });
 });
 

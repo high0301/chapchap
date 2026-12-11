@@ -2,7 +2,7 @@ import "server-only";
 import { sql } from "./db";
 import { reactionsOf } from "./reactions";
 import { characterImageUrl, type CharacterImage, type GalleryItem, type GalleryLogRef, type GalleryPhoto, type GalleryTag, type GalleryThumb } from "./types";
-import type { Bookmark, CharacterProfile, CharacterRef, CharacterWithOwner, DiceResult, DocumentItem, LogCard, LogCategory, LogSummary, Post, StandingSide } from "./types";
+import type { BoardLink, Bookmark, CharacterProfile, CharacterRef, CharacterWithOwner, DiceResult, DocumentItem, LogCard, LogCategory, LogMode, LogSummary, Post, StandingSide } from "./types";
 
 // 이 모듈의 함수들은 권한 확인이 끝난 호출부에서만 쓴다.
 // (로그는 로그인한 사용자 모두가 볼 수 있고, 수정 권한은 각 호출부에서 확인)
@@ -143,6 +143,7 @@ export async function listLogCategories(spaceId: number): Promise<LogCategory[]>
 }
 
 export type LogDetail = {
+  mode: LogMode;
   id: number;
   /** 이 로그가 속한 게시판 */
   spaceId: number;
@@ -168,12 +169,13 @@ export async function getLog(id: number): Promise<LogDetail | null> {
       log_date: string;
       created_by: number | null;
       secret: boolean;
+      mode: LogMode;
       category: LogCategory | null;
       prev: GalleryLogRef | null;
       next: GalleryLogRef | null;
     }[]
   >`
-    select l.id, l.space_id, l.title, to_char(l.log_date, 'YYYY-MM-DD') as log_date, l.created_by, l.secret,
+    select l.id, l.space_id, l.title, to_char(l.log_date, 'YYYY-MM-DD') as log_date, l.created_by, l.secret, l.mode,
       ${logCategoryColumn()} as category,
       (select json_build_object('id', p.id, 'title', p.title, 'logDate', to_char(p.log_date, 'YYYY-MM-DD'), 'secret', p.secret)
         from logs p where p.id = l.prev_log_id) as prev,
@@ -196,6 +198,7 @@ export async function getLog(id: number): Promise<LogDetail | null> {
     logDate: log.log_date,
     createdBy: log.created_by,
     secret: log.secret,
+    mode: log.mode,
     characters: chars.map((r) => ({ ...toCharacterRef(r), ownerId: r.owner_id, ownerName: r.owner_name, side: r.side, bubbleSide: r.bubble_side })),
     category: log.category,
     prev: log.prev,
@@ -224,6 +227,8 @@ type PostRow = {
   standing_image_id: number | null;
   avatar_image_id: number | null;
   standing_crop_x: number | null;
+  page_id: number | null;
+  links: BoardLink[];
 };
 
 const iso = (v: string) => new Date(v).toISOString();
@@ -261,11 +266,13 @@ function toPost(r: PostRow): Post {
     standingImageId: r.deleted_at ? null : r.standing_image_id,
     avatarImageId: r.deleted_at ? null : r.avatar_image_id,
     standingCropX: r.deleted_at ? null : r.standing_crop_x,
+    pageId: r.page_id,
+    links: r.deleted_at ? [] : r.links,
   };
 }
 
 const postColumns = () => sql`
-  p.standing_image_id, p.avatar_image_id,
+  p.standing_image_id, p.avatar_image_id, p.page_id, p.links,
   (select ci.crop_x from character_images ci where ci.id = p.standing_image_id) as standing_crop_x,
   p.id, p.log_id, p.kind, p.body, p.rev, p.author_id, p.created_at, p.edited_at, p.deleted_at, p.dice,
   c.id as character_id, coalesce(c.short_name, c.name) as character_name,
@@ -287,12 +294,16 @@ const postColumns = () => sql`
 
 export const PAGE_SIZE = 100;
 
-/** 최신 글 PAGE_SIZE 개 (또는 beforeId 보다 이전 글), 오래된 순으로. */
-export async function listPosts(logId: number, beforeId?: number) {
+/**
+ * 최신 글 PAGE_SIZE 개 (또는 beforeId 보다 이전 글), 오래된 순으로.
+ * pageId: 그 채팅 페이지의 글만 (null = 기본 페이지). 주지 않으면 모든 페이지.
+ */
+export async function listPosts(logId: number, beforeId?: number, pageId?: number | null) {
   const rows = await sql<PostRow[]>`
     select ${postColumns()}
     from posts p left join characters c on c.id = p.character_id
     where p.log_id = ${logId} and p.deleted_at is null
+      ${pageId === undefined ? sql`` : pageId === null ? sql`and p.page_id is null` : sql`and p.page_id = ${pageId}`}
       ${beforeId ? sql`and p.id < ${beforeId}` : sql``}
     order by p.id desc
     limit ${PAGE_SIZE + 1}`;
@@ -335,6 +346,25 @@ export async function getPost(id: number) {
   return row ? toPost(row) : null;
 }
 
+/** 로그의 링크 모아보기: 링크를 건 글들, 오래된 순으로 (모든 채팅 페이지) */
+export async function listLogLinks(logId: number): Promise<LogLinkEntry[]> {
+  return sql<LogLinkEntry[]>`
+    select p.id as "postId", p.page_id as "pageId", p.kind, coalesce(c.short_name, c.name) as name,
+           p.created_at as "createdAt", p.links
+    from posts p left join characters c on c.id = p.character_id
+    where p.log_id = ${logId} and p.deleted_at is null and p.links <> '[]'
+    order by p.id`;
+}
+export type LogLinkEntry = {
+  postId: number;
+  pageId: number | null;
+  kind: Post["kind"];
+  /** 캐릭터 이름 (지문이면 null) */
+  name: string | null;
+  createdAt: string;
+  links: BoardLink[];
+};
+
 /** 내보내기용: 지워지지 않은 글 전부, 오래된 순으로. */
 export async function listAllPosts(logId: number) {
   const rows = await sql<PostRow[]>`
@@ -347,6 +377,10 @@ export async function listAllPosts(logId: number) {
 
 export type LogExcerpt = LogSummary & {
   bookmarkCount: number;
+  /** 직접 만든·개인 채팅 페이지(탭) 수. 기본 페이지는 세지 않는다 */
+  pageCount: number;
+  /** 공개한 핸드아웃 수 */
+  handoutCount: number;
   /** 맨 앞의 글 몇 개 (미리보기용, 본문은 앞부분만) */
   head: { kind: Post["kind"]; name: string | null; body: string; dice: DiceResult | null }[];
 };
@@ -362,6 +396,8 @@ export async function listLogExcerpts(ids: number[] | null, { headSize = 3, body
       post_count: number;
       last_post_at: Date | null;
       bookmark_count: number;
+      page_count: number;
+      handout_count: number;
       head: LogExcerpt["head"];
     }[]
   >`
@@ -370,6 +406,8 @@ export async function listLogExcerpts(ids: number[] | null, { headSize = 3, body
       (select max(p.created_at) from posts p where p.log_id = l.id and p.deleted_at is null) as last_post_at,
       (select count(*)::int from bookmarks b join posts p on p.id = b.post_id
         where p.log_id = l.id and p.deleted_at is null) as bookmark_count,
+      (select count(*)::int from log_pages g where g.log_id = l.id) as page_count,
+      (select count(*)::int from log_handouts h where h.log_id = l.id and h.published_at is not null) as handout_count,
       coalesce((
         select json_agg(json_build_object('kind', h.kind, 'name', h.name, 'body', h.body, 'dice', h.dice) order by h.id)
         from (
@@ -391,6 +429,8 @@ export async function listLogExcerpts(ids: number[] | null, { headSize = 3, body
     postCount: r.post_count,
     lastPostAt: r.last_post_at?.toISOString() ?? null,
     bookmarkCount: r.bookmark_count,
+    pageCount: r.page_count,
+    handoutCount: r.handout_count,
     head: r.head,
   }));
 }

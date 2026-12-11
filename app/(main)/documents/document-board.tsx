@@ -1,16 +1,18 @@
 "use client";
 
-import { startTransition, useActionState, useState, useTransition } from "react";
+import { startTransition, useActionState, useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
 import { Spinner } from "@/app/components/spinner";
 import { Button, ButtonLink } from "@/app/components/button";
 import { ConfirmDialog } from "@/app/components/confirm-dialog";
 import { EmptyState } from "@/app/components/empty-state";
+import { Pager } from "@/app/components/pager";
 import { AutoTextarea } from "@/app/components/auto-textarea";
 import { FieldHint, FieldLabel, FormError } from "@/app/components/field";
 import { useReadOnly } from "@/app/components/read-only";
 import { LockMark, SecretFields } from "@/app/components/secret";
 import { cx } from "@/lib/cx";
+import { clampPage, documentUploadFold, LIST_PAGE_SIZE, pageCount, pageSlice } from "@/lib/gallery-paging";
 import { dayKey } from "@/lib/time";
 import { DOCUMENT_MAX_BYTES, DOCUMENT_TITLE_MAX, type DocumentItem } from "@/lib/types";
 import { addDocument, deleteDocument, writeDocument, type DocumentFormState } from "./actions";
@@ -21,13 +23,20 @@ function formatBytes(n: number) {
 
 export function DocumentBoard({ spaceId, docs, meId }: { spaceId: number; docs: DocumentItem[]; meId: number }) {
   const [writing, setWriting] = useState(false);
+  // 10개가 넘으면 쪽으로 나눈다. 지우거나 올려 수가 바뀌어도 범위 안의 쪽에 머문다.
+  const [pageAt, setPageAt] = useState(1);
+  const page = clampPage(pageAt, docs.length, LIST_PAGE_SIZE);
+  const pages = pageCount(docs.length, LIST_PAGE_SIZE);
   // 방문자는 목록을 읽기만 한다: 올리기·글쓰기·삭제를 숨긴다
   const readOnly = useReadOnly();
+  // 갤러리처럼 올리기 칸을 접어 둘 수 있다. 접어도 칸은 그대로 남아 고르던 파일·적던 글이 사라지지 않는다.
+  // 서버에선 펼친 모양으로 그린다.
+  const folded = useSyncExternalStore(documentUploadFold.subscribe, documentUploadFold.get, () => false);
   return (
     <>
       {!readOnly && (
         <>
-          <div className="mb-3 flex gap-1 text-xs">
+          <div className="flex items-center gap-1 text-xs">
             {[
               { on: !writing, label: "파일 올리기", write: false },
               { on: writing, label: "글쓰기", write: true },
@@ -45,20 +54,65 @@ export function DocumentBoard({ spaceId, docs, meId }: { spaceId: number; docs: 
                 {t.label}
               </button>
             ))}
+            {/* 탭 줄은 그대로 두고, 아래의 칸만 접혀 들어간다 */}
+            <button
+              type="button"
+              onClick={() => documentUploadFold.set(!folded)}
+              aria-expanded={!folded}
+              aria-controls="document-upload"
+              className="ml-auto flex items-center gap-1.5 rounded-full px-3 py-1 text-muted transition-colors hover:bg-wash/60 hover:text-ink"
+            >
+              <FoldChevron folded={folded} />
+              {folded ? "펼치기" : "접기"}
+            </button>
           </div>
-          {writing ? <WriteForm spaceId={spaceId} /> : <UploadForm spaceId={spaceId} />}
+          {/* 높이를 grid 줄(1fr ↔ 0fr)로 줄여 부드럽게 접는다. 접힌 칸은 inert 로 탭 이동에서도 뺀다. */}
+          <div
+            id="document-upload"
+            inert={folded}
+            className={cx(
+              "grid transition-[grid-template-rows,opacity] duration-300 ease-out",
+              folded ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100",
+            )}
+          >
+            {/* 그림자가 잘리지 않게 안쪽 여백을 두고 같은 만큼 바깥으로 당긴다 */}
+            <div className="-mx-3 min-h-0 overflow-hidden px-3 pt-3 pb-3">
+              {writing ? <WriteForm spaceId={spaceId} /> : <UploadForm spaceId={spaceId} />}
+            </div>
+          </div>
         </>
       )}
       {docs.length === 0 ? (
         <EmptyState>아직 올린 문서가 없습니다.</EmptyState>
       ) : (
-        <ul className={readOnly ? undefined : "mt-10"}>
-          {docs.map((d) => (
+        <ul className={readOnly ? undefined : "mt-7"}>
+          {pageSlice(docs, page, LIST_PAGE_SIZE).map((d) => (
             <DocumentRow key={d.id} doc={d} mine={!readOnly && d.uploaderId === meId} />
           ))}
         </ul>
       )}
+      {pages > 1 && (
+        <Pager page={page} pages={pages} total={docs.length} size={LIST_PAGE_SIZE} label="문서 쪽" onGo={setPageAt} />
+      )}
     </>
+  );
+}
+
+/** 접기 꺾쇠. 접히면 오른쪽을 가리킨다 (갤러리 올리기 칸과 같은 모양) */
+function FoldChevron({ folded }: { folded: boolean }) {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 16 16"
+      className={cx("size-3.5 text-muted transition-transform duration-200", folded && "-rotate-90")}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M4 6l4 4 4-4" />
+    </svg>
   );
 }
 

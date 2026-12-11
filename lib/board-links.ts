@@ -1,4 +1,4 @@
-// 아카이브 게시물에 거는 링크: 폼에서 받은 값을 고르고 검사한다. 서버 액션과 폼이 같이 쓴다.
+// 아카이브 게시물·로그 글에 거는 링크: 받은 값을 고르고 검사한다. 서버와 폼이 같이 쓴다.
 import { BOARD_LINK_LABEL_MAX, BOARD_LINK_URL_MAX, BOARD_LINKS_MAX, type BoardLink } from "./types";
 import { safeUrl } from "./world-fields";
 
@@ -7,17 +7,22 @@ export function linkText(link: BoardLink) {
   return link.label || link.url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 }
 
-/**
- * 폼의 links(JSON) 를 검사한다. 주소가 빈 줄은 버리고, 이름만 있고 주소가 없으면 알려 준다.
- * 주소에 https:// 를 빠뜨렸으면 붙여 준다 ("x.com/..." 처럼 붙여 넣는 일이 많다).
- */
-export function readBoardLinks(raw: unknown): { links: BoardLink[] } | { error: string } {
+/** 폼의 links(JSON 글자) 를 검사한다. */
+export function readBoardLinks(raw: unknown, max = BOARD_LINKS_MAX): { links: BoardLink[] } | { error: string } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(typeof raw === "string" ? raw : "[]");
   } catch {
     parsed = [];
   }
+  return readLinks(parsed, max);
+}
+
+/**
+ * 링크 목록을 검사한다. 주소가 빈 줄은 버리고, 이름만 있고 주소가 없으면 알려 준다.
+ * 주소에 https:// 를 빠뜨렸으면 붙여 준다 ("x.com/..." 처럼 붙여 넣는 일이 많다).
+ */
+export function readLinks(parsed: unknown, max = BOARD_LINKS_MAX): { links: BoardLink[] } | { error: string } {
   const links: BoardLink[] = [];
   for (const item of Array.isArray(parsed) ? parsed : []) {
     if (!item || typeof item !== "object") continue;
@@ -34,6 +39,6 @@ export function readBoardLinks(raw: unknown): { links: BoardLink[] } | { error: 
     if (!safe) return { error: "링크에는 http:// 나 https:// 로 시작하는 주소를 넣어 주세요." };
     links.push({ label: l, url: safe });
   }
-  if (links.length > BOARD_LINKS_MAX) return { error: `링크는 ${BOARD_LINKS_MAX}개까지 걸 수 있습니다.` };
+  if (links.length > max) return { error: `링크는 ${max}개까지 걸 수 있습니다.` };
   return { links };
 }

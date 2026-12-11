@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { cx } from "@/lib/cx";
 import { worldImageUrl, type WorldField, type WorldSpan } from "@/lib/types";
 import { EmojiText } from "@/app/components/emoji-text";
+import { LinkCard } from "@/app/components/link-card";
 
 // 필드 배치: 넓은 화면은 4칸, 중간은 2칸, 좁은 화면은 1칸으로 쌓는다. 높이(행)는 4칸일 때만 쓴다.
 export const FIELD_GRID = "grid grid-cols-1 gap-x-6 gap-y-7 sm:grid-cols-2 lg:grid-cols-4";
@@ -56,29 +57,6 @@ function Body({ field }: { field: Exclude<WorldField, { type: "heading" }> }) {
 
 function Empty(): ReactNode {
   return <p className="text-sm text-muted/70">—</p>;
-}
-
-export function LinkCard({ url, label }: { url: string; label: string }) {
-  let host = url;
-  try {
-    host = new URL(url).host;
-  } catch {}
-  return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="group box-soft box-soft-hover flex items-center gap-3 px-3 py-2.5"
-    >
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm group-hover:underline group-hover:underline-offset-4">{label || host}</span>
-        <span className="block truncate text-[11px] text-muted">{label ? host : url}</span>
-      </span>
-      <span aria-hidden className="shrink-0 text-muted group-hover:text-ink">
-        ↗
-      </span>
-    </a>
-  );
 }
 
 /**

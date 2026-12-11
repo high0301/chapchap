@@ -4,7 +4,7 @@ import { sql } from "./db";
 import { getPost } from "./data";
 import { HttpError } from "./http";
 import { CHANNEL } from "./realtime";
-import { POST_MAX_LENGTH, type DiceResult, type PostKind } from "./types";
+import { POST_MAX_LENGTH, type BoardLink, type DiceResult, type PostKind } from "./types";
 
 // 같은 로그에 대한 쓰기를 직렬화해서 rev 순서 = 커밋 순서가 되게 한다.
 // 그래야 클라이언트가 "rev > 마지막으로 본 rev" 로 재동기화할 때 빠지는 글이 없다.
@@ -39,12 +39,22 @@ export async function createPost(
     dice: DiceResult | null;
     standingImageId?: number | null;
     avatarImageId?: number | null;
+    /** 채팅 페이지. null 이면 기본 페이지(메인) */
+    pageId?: number | null;
+    links?: BoardLink[];
   },
 ) {
   const id = await sql.begin(async (tx) => {
     await lockLog(tx, logId);
     const [log] = await tx`select id from logs where id = ${logId}`;
     if (!log) throw new HttpError(404, "로그를 찾을 수 없습니다.");
+    if (input.pageId) {
+      const [page] = await tx<{ owner_id: number | null }[]>`
+        select owner_id from log_pages where id = ${input.pageId} and log_id = ${logId}`;
+      if (!page) throw new HttpError(400, "페이지를 찾을 수 없습니다. 새로고침해 주세요.");
+      // 개인 대화창에는 그 주인만 쓴다.
+      if (page.owner_id !== null && page.owner_id !== userId) throw new HttpError(403, "다른 사람의 개인 대화창에는 쓸 수 없습니다.");
+    }
 
     if (input.kind === "character") {
       // 이 로그에 등록된 캐릭터이면서, 내가 소유한 캐릭터여야 한다.
@@ -67,11 +77,12 @@ export async function createPost(
     }
 
     const [row] = await tx<{ id: number; rev: number }[]>`
-      insert into posts (log_id, author_id, kind, character_id, body, dice, standing_image_id, avatar_image_id)
-      values (${logId}, ${userId}, ${input.kind}, ${input.kind === "character" ? input.characterId : null}, ${input.body},
+      insert into posts (log_id, page_id, author_id, kind, character_id, body, dice, standing_image_id, avatar_image_id, links)
+      values (${logId}, ${input.pageId ?? null}, ${userId}, ${input.kind}, ${input.kind === "character" ? input.characterId : null}, ${input.body},
               ${input.dice ? sql.json(input.dice) : null},
               ${input.kind === "character" ? (input.standingImageId ?? null) : null},
-              ${input.kind === "character" ? (input.avatarImageId ?? null) : null})
+              ${input.kind === "character" ? (input.avatarImageId ?? null) : null},
+              ${sql.json(input.links ?? [])})
       returning id, rev`;
     await tx`update logs set updated_at = now() where id = ${logId}`;
     await notify(tx, logId, row.rev);
@@ -90,6 +101,8 @@ export async function editPost(
   postId: number,
   body: string,
   look?: { standingImageId: number | null; avatarImageId: number | null },
+  /** 보냈을 때만 바꾼다 */
+  links?: BoardLink[],
 ) {
   await sql.begin(async (tx) => {
     await lockLog(tx, logId);
@@ -114,8 +127,9 @@ export async function editPost(
     const [row] = await tx<{ rev: number }[]>`
       update posts set body = ${body}, edited_at = now(), rev = nextval('post_rev_seq')
         ${setLook ? tx`, standing_image_id = ${look.standingImageId}, avatar_image_id = ${look.avatarImageId}` : tx``}
+        ${links ? tx`, links = ${tx.json(links)}` : tx``}
       where id = ${postId}
-        and (${body} <> '' or dice is not null)
+        and (${body} <> '' or dice is not null or ${links ? tx`${links.length > 0}` : tx`links <> '[]'`})
       returning rev`;
     if (!row) throw new HttpError(404, "수정할 수 있는 글이 아닙니다.");
     await notify(tx, logId, row.rev);

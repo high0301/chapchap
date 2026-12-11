@@ -14,6 +14,15 @@ export async function normalizeGallery(input: Buffer) {
   return { data, width: info.width, height: info.height };
 }
 
+/** PDF 에 넣을 그림. react-pdf 는 WEBP 를 읽지 못해서 JPEG 으로 (투명한 곳은 흰 바탕) */
+export async function renderPdfImage(input: Buffer) {
+  return sharp(input)
+    .resize(1600, 1600, { fit: "inside", withoutEnlargement: true, kernel: "lanczos3" })
+    .flatten({ background: "#ffffff" })
+    .jpeg({ quality: 85 })
+    .toBuffer();
+}
+
 /** 표시 너비에 맞춰 고품질(lanczos3)로 줄인다. */
 export async function renderGallery(input: Buffer, width: number) {
   return sharp(input)

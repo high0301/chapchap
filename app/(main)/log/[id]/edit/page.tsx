@@ -54,6 +54,7 @@ async function Form({ params }: { params: Promise<{ id: string }> }) {
             prevLogId: log.prev?.id ?? null,
             secret: log.secret,
             hasPassword: secret?.hasPassword,
+            mode: log.mode,
           }}
           submitLabel="저장"
           cancelHref={`/log/${log.id}`}

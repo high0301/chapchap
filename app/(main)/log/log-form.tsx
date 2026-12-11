@@ -6,7 +6,7 @@ import { Avatar } from "@/app/components/avatar";
 import { Button, ButtonLink } from "@/app/components/button";
 import { FieldLabel, FormError, TextField } from "@/app/components/field";
 import { SecretFields } from "@/app/components/secret";
-import type { CharacterWithOwner, GalleryLogRef, LogCategory, StandingSide } from "@/lib/types";
+import type { CharacterWithOwner, GalleryLogRef, LogCategory, LogMode, StandingSide } from "@/lib/types";
 import { LogPicker } from "../gallery/log-picker";
 import { TagPicker } from "../gallery/tag-picker";
 import type { LogFormState } from "./actions";
@@ -30,6 +30,7 @@ type Props = {
     prevLogId?: number | null;
     secret?: boolean;
     hasPassword?: boolean;
+    mode?: LogMode;
   };
   submitLabel: string;
   cancelHref: string;
@@ -82,6 +83,8 @@ export function LogForm({ action, characters, logs, categories, myUserId, initia
         <TextField label="Date" className="tabular-nums" type="date" name="logDate" defaultValue={initial.logDate} required />
         <TextField label="Title (선택)" name="title" maxLength={100} defaultValue={initial.title ?? ""} placeholder="제목 없음" />
       </div>
+
+      <ModePicker initial={initial.mode ?? "unified"} />
 
       <fieldset>
         <legend className="mb-1">
@@ -191,6 +194,40 @@ export function LogForm({ action, characters, logs, categories, myUserId, initia
         <FormError>{state.error}</FormError>
       </div>
     </form>
+  );
+}
+
+const MODES: { value: LogMode; label: string; hint: string }[] = [
+  { value: "unified", label: "기본", hint: "모두 한 화면에서 대화합니다. 탭으로 페이지를 나누고 두 개까지 나란히 볼 수 있습니다." },
+  {
+    value: "personal",
+    label: "통합 · 개인",
+    hint: "참가자마다 개인 대화창이 좌우로 나뉘고(주인만 씀), 함께 나누는 대화는 '통합' 탭을 누르면 가운데 창으로 뜹니다.",
+  },
+];
+
+/** 로그 화면 방식: 기본 / 통합·개인 */
+function ModePicker({ initial }: { initial: LogMode }) {
+  return (
+    <fieldset>
+      <legend className="mb-3">
+        <FieldLabel>Layout</FieldLabel>
+      </legend>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {MODES.map((m) => (
+          <label
+            key={m.value}
+            className="flex cursor-pointer flex-col gap-1 rounded-lg bg-wash/70 px-4 py-3 transition-colors hover:bg-wash has-checked:bg-wash has-checked:ring-2 has-checked:ring-ink/60"
+          >
+            <span className="flex items-center gap-2 text-sm font-medium">
+              <input type="radio" name="mode" value={m.value} defaultChecked={initial === m.value} className="accent-ink" />
+              {m.label}
+            </span>
+            <span className="text-xs leading-relaxed text-muted">{m.hint}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 

@@ -83,7 +83,55 @@ export type Post = {
   avatarImageId: number | null;
   /** 배포용: 고른 스탠딩의 모바일 자르기 가로 위치 (CharacterImage.cropX). 스탠딩이 없으면 null */
   standingCropX: number | null;
+  /** 글이 놓인 채팅 페이지. null 이면 기본 페이지(메인) */
+  pageId: number | null;
+  /** 말풍선 아래에 붙는 링크 */
+  links: BoardLink[];
 };
+
+/** 로그 안의 채팅 페이지(탭). 기본 페이지(메인)는 이 목록에 없고 id 가 null 이다. */
+export type LogPage = {
+  id: number;
+  name: string;
+  /** 개인 방식 로그에서 그 참가자의 개인 페이지면 주인 id. 일반 페이지는 null */
+  ownerId: number | null;
+};
+
+/**
+ * unified(기본): 한 화면에서 탭으로 페이지 전환
+ * personal(통합·개인): 참가자별 개인 대화창 좌우(주인만 씀) + 통합 대화 플로팅 창
+ */
+export type LogMode = "unified" | "personal";
+export const SHARED_PAGE_NAME = "통합";
+export const MAIN_PAGE_NAME = "메인";
+export const LOG_PAGE_NAME_MAX = 30;
+export const LOG_PAGES_MAX = 20;
+
+/** 로그에 올려 두고 레이어 팝업으로 열람하는 자료 */
+export type Handout = {
+  id: number;
+  title: string;
+  body: string;
+  /** v: 그림이 바뀔 때마다 달라지는 값 (캐시 무효화) */
+  image: { width: number; height: number; v: number } | null;
+  links: BoardLink[];
+  createdBy: number | null;
+  createdByName: string | null;
+  updatedAt: string;
+  /** false 면 올린 사람에게만 보인다 (다른 사람 목록에는 아예 오지 않는다) */
+  published: boolean;
+  /** 공개된 남의 핸드아웃을 아직 열어 보지 않았다 (방문자는 늘 false) */
+  unread: boolean;
+  /** 내가 올린 것 (숨기기는 올린 사람만) */
+  mine: boolean;
+};
+export const HANDOUT_TITLE_MAX = 60;
+export const HANDOUT_BODY_MAX = 5000;
+export const HANDOUTS_MAX = 50;
+
+export function handoutImageUrl(logId: number, handoutId: number, v: number, thumb = false) {
+  return `/api/logs/${logId}/handouts/${handoutId}/image?v=${v}${thumb ? "&thumb=1" : ""}`;
+}
 
 export type BookmarkNote = {
   id: number;
@@ -417,6 +465,8 @@ export const BOARD_SPEAKER_LABEL_MAX = 40;
 export const BOARD_COMMENT_MAX = 1000;
 /** 게시물 하나에 거는 링크 수와 이름·주소 길이 */
 export const BOARD_LINKS_MAX = 5;
+/** 로그 글·핸드아웃 하나에 거는 링크 수 (+ 로 계속 더할 수 있게 넉넉히) */
+export const LOG_LINKS_MAX = 30;
 export const BOARD_LINK_LABEL_MAX = 40;
 export const BOARD_LINK_URL_MAX = 2000;
 

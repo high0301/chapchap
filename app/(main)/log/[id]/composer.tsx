@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { POST_MAX_LENGTH, characterImageUrl, type ComposerCharacter, type DieSides, type Post } from "@/lib/types";
+import { LOG_LINKS_MAX, POST_MAX_LENGTH, characterImageUrl, type BoardLink, type ComposerCharacter, type DieSides, type Post } from "@/lib/types";
 import { getInputDevice, isSendKey, subscribeInputDevice, type SendKeys } from "@/lib/send-key";
 import { AutoTextarea } from "@/app/components/auto-textarea";
 import { Button } from "@/app/components/button";
+import { LinkFields } from "@/app/components/link-fields";
 import { DiceTray, groupDice } from "./dice-tray";
 import { ExpressionTags, type Look } from "./expression-tags";
 import { SpeakerPicker, type Speaker } from "./speaker-picker";
@@ -14,6 +15,10 @@ import { ArrowUp } from "lucide-react";
 type Props = {
   logId: number;
   characters: ComposerCharacter[];
+  /** 글을 올릴 채팅 페이지 (null = 메인) */
+  pageId: number | null;
+  /** 화면을 나눠 볼 때, 글이 어느 페이지로 가는지 알려 주는 이름. 없으면 표시하지 않는다. */
+  pageLabel?: string;
   /** 내 전송 키 설정. 지금 기기(PC / 모바일)에 맞는 쪽을 쓴다. */
   sendKeys: SendKeys;
   onPosted: (post: Post) => void;
@@ -37,7 +42,7 @@ function storage(key: string) {
   };
 }
 
-export function Composer({ logId, characters, sendKeys, onPosted }: Props) {
+export function Composer({ logId, characters, pageId, pageLabel, sendKeys, onPosted }: Props) {
   const draftStore = storage(`rp:draft:${logId}`);
   const speakerStore = storage(`rp:speaker:${logId}`);
 
@@ -46,6 +51,8 @@ export function Composer({ logId, characters, sendKeys, onPosted }: Props) {
     characters[0] ? { kind: "character", characterId: characters[0].id } : { kind: "narration" },
   );
   const [dice, setDice] = useState<DieSides[]>([]);
+  // 링크 칸. null 이면 접혀 있다. 보낸 뒤에는 접는다.
+  const [links, setLinks] = useState<BoardLink[] | null>(null);
   // 캐릭터마다 마지막으로 고른 스탠딩/프로필. 보낸 뒤에도 유지되어 같은 표정으로 이어 쓸 수 있다.
   const [looks, setLooks] = useState<Record<number, Look>>({});
   const [sending, setSending] = useState(false);
@@ -84,9 +91,12 @@ export function Composer({ logId, characters, sendKeys, onPosted }: Props) {
     speakerStore.set(s.kind === "narration" ? "narration" : String(s.characterId));
   }
 
+  const filledLinks = links?.filter((l) => l.url.trim()) ?? [];
+  // 주사위만 굴리거나 링크만 걸고 본문 없이 보내는 것도 된다.
+  const empty = !text.trim() && dice.length === 0 && filledLinks.length === 0;
+
   async function send() {
-    // 주사위만 굴리고 본문 없이 보내는 것도 된다.
-    if (sending || (!text.trim() && dice.length === 0)) return;
+    if (sending || empty) return;
     setSending(true);
     setError(undefined);
     try {
@@ -103,8 +113,10 @@ export function Composer({ logId, characters, sendKeys, onPosted }: Props) {
               }
             : { kind: "narration" }),
           body: text,
+          pageId,
           // 결과가 아니라 종류·개수만 보낸다. 굴리는 건 서버.
           dice: groupDice(dice),
+          links: filledLinks,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -116,6 +128,7 @@ export function Composer({ logId, characters, sendKeys, onPosted }: Props) {
       onPosted(data.post);
       setText("");
       setDice([]);
+      setLinks(null);
       draftStore.set(null);
     } catch (e) {
       setError((e as Error).message === "Failed to fetch" ? "네트워크 오류로 전송하지 못했습니다." : (e as Error).message);
@@ -150,6 +163,11 @@ export function Composer({ logId, characters, sendKeys, onPosted }: Props) {
           )}
           <DiceTray dice={dice} onChange={setDice} disabled={sending} />
           <div className="overflow-hidden rounded-xl bg-wash/70 transition-colors focus-within:bg-wash">
+          {links && (
+            <div className="px-4 pt-2 pb-1">
+              <LinkFields links={links} onChange={setLinks} max={LOG_LINKS_MAX} />
+            </div>
+          )}
           <label htmlFor="composer" className="sr-only">
             글쓰기
           </label>
@@ -172,7 +190,21 @@ export function Composer({ logId, characters, sendKeys, onPosted }: Props) {
             <span className={`text-[11px] tabular-nums ${over ? "text-danger" : "text-muted"}`}>
               {error ? <span className="text-danger">{error}</span> : `${text.length.toLocaleString()} / ${POST_MAX_LENGTH.toLocaleString()}`}
             </span>
-            <span id="composer-hint" className="ml-auto hidden text-[11px] text-muted md:inline">
+            <button
+              type="button"
+              onClick={() => setLinks((l) => (l ? null : [{ label: "", url: "" }]))}
+              aria-pressed={links !== null}
+              title={links ? "링크 칸 접기 (적은 링크는 빠집니다)" : "링크 걸기"}
+              className={`text-[11px] hover:text-ink ${links ? "text-ink" : "text-muted"}`}
+            >
+              링크{filledLinks.length > 0 && <span className="tabular-nums"> {filledLinks.length}</span>}
+            </button>
+            {pageLabel && (
+              <span className="ml-auto max-w-[10rem] truncate text-[11px] text-muted" title="글이 올라갈 페이지">
+                → <span className="text-ink">{pageLabel}</span>
+              </span>
+            )}
+            <span id="composer-hint" className={`${pageLabel ? "" : "ml-auto "}hidden text-[11px] text-muted md:inline`}>
               {sendHint}
             </span>
             <Button
@@ -180,7 +212,7 @@ export function Composer({ logId, characters, sendKeys, onPosted }: Props) {
               size="sm"
               className="size-9 rounded-full p-0"
               onClick={send}
-              disabled={sending || (!text.trim() && dice.length === 0) || over}
+              disabled={sending || empty || over}
               aria-label={sending ? "전송 중" : "보내기"}
               title="보내기"
             >

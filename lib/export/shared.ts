@@ -11,6 +11,8 @@ export type ExportKind = "log" | "board";
 export type ExportOptions = {
   /** LOG: 책갈피 표시와 메모 */
   bookmarks?: boolean;
+  /** LOG: 공개한 핸드아웃 (그림과 설명) */
+  handouts?: boolean;
   /** 아카이브: 대화에 핀으로 붙인 메모와 그 댓글 */
   memos?: boolean;
   /** 아카이브: 글 아래 댓글 */
@@ -25,9 +27,16 @@ export const EXPORT_KINDS: Record<
 > = {
   log: {
     noun: "로그",
-    pick: "내보낼 로그를 고르세요. 고른 로그는 날짜순으로 한 파일에 담깁니다.",
-    one: "이 로그의 글 전체를 PDF 파일로 저장합니다.",
-    options: [{ key: "bookmarks", label: "책갈피와 메모 포함", hint: "로그 첫머리에 목록, 각 글 아래에 메모가 붙습니다." }],
+    pick: "내보낼 로그를 고르세요. 고른 로그는 날짜순으로 한 파일에 담깁니다. 탭으로 나뉜 로그가 있으면 탭마다 PDF 를 따로 만들어 ZIP 파일 하나로 받습니다.",
+    one: "이 로그의 글 전체를 PDF 파일로 저장합니다. 탭으로 나뉘어 있으면 탭마다 PDF 를 따로 만들어 ZIP 파일로 받습니다.",
+    options: [
+      { key: "bookmarks", label: "책갈피와 메모 포함", hint: "로그 첫머리에 목록, 각 글 아래에 메모가 붙습니다." },
+      {
+        key: "handouts",
+        label: "핸드아웃 포함",
+        hint: "공개한 핸드아웃의 그림과 설명이 로그 끝에 붙습니다. 탭으로 나뉜 로그는 핸드아웃 PDF 가 따로 생깁니다.",
+      },
+    ],
   },
   board: {
     noun: "글",

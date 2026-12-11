@@ -5,8 +5,10 @@ import { Avatar } from "@/app/components/avatar";
 import { Button } from "@/app/components/button";
 import { ConfirmDialog } from "@/app/components/confirm-dialog";
 import { formatDateTime, formatTime } from "@/lib/time";
-import { POST_MAX_LENGTH, type CharacterImage, type Post } from "@/lib/types";
+import { LOG_LINKS_MAX, POST_MAX_LENGTH, type BoardLink, type CharacterImage, type Post } from "@/lib/types";
 import { AutoTextarea } from "@/app/components/auto-textarea";
+import { LinkCard } from "@/app/components/link-card";
+import { LinkFields } from "@/app/components/link-fields";
 import { BookmarkGlyph } from "./bookmark-panel";
 import { DiceResultView } from "./dice-result";
 import { ExpressionTags, type Look } from "./expression-tags";
@@ -31,6 +33,7 @@ type Props = {
 export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, onBookmark, images, selected, right }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(post.body);
+  const [draftLinks, setDraftLinks] = useState<BoardLink[]>([]);
   const [look, setLook] = useState<Look>({});
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -55,13 +58,14 @@ export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, o
     }
   }
 
+  const keptLinks = draftLinks.filter((l) => l.url.trim());
+
   async function save() {
-    const data = await request(
-      "PATCH",
-      images?.length
-        ? { body: draft, standingImageId: look.standing ?? null, avatarImageId: look.profile ?? null }
-        : { body: draft },
-    );
+    const data = await request("PATCH", {
+      body: draft,
+      links: keptLinks,
+      ...(images?.length && { standingImageId: look.standing ?? null, avatarImageId: look.profile ?? null }),
+    });
     if (data?.post) {
       onChanged([data.post]);
       setEditing(false);
@@ -107,6 +111,7 @@ export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, o
         <button
           onClick={() => {
             setDraft(post.body);
+            setDraftLinks(post.links.length ? post.links : [{ label: "", url: "" }]);
             setLook({ standing: post.standingImageId ?? undefined, profile: post.avatarImageId ?? undefined });
             setEditing(true);
           }}
@@ -139,11 +144,12 @@ export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, o
         autoFocus
         className="w-full rounded-md border border-input px-3 py-2 text-[15px] leading-[1.85]"
       />
+      <LinkFields links={draftLinks} onChange={setDraftLinks} max={LOG_LINKS_MAX} />
       <div className="mt-2 flex justify-end gap-2">
         <Button variant="subtle" size="sm" onClick={() => setEditing(false)}>
           취소
         </Button>
-        <Button variant="solid" size="sm" onClick={save} disabled={busy || (!draft.trim() && !post.dice)}>
+        <Button variant="solid" size="sm" onClick={save} disabled={busy || (!draft.trim() && !post.dice && keptLinks.length === 0)}>
           저장
         </Button>
       </div>
@@ -168,6 +174,7 @@ export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, o
           )
         )}
         {post.dice && <DiceResultView dice={post.dice} center />}
+        {!editing && <PostLinks links={post.links} center />}
         <div className="mt-3 flex items-center justify-center gap-3">
           {meta}
           {actions}
@@ -209,7 +216,22 @@ export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, o
             </div>
           )
         )}
+        {!editing && <PostLinks links={post.links} />}
       </div>
     </article>
   );
 });
+
+/** 말풍선 아래에 붙는 링크 카드들 (월드 링크 필드와 같은 카드) */
+function PostLinks({ links, center }: { links: BoardLink[]; center?: boolean }) {
+  if (links.length === 0) return null;
+  return (
+    <ul className={`mt-3 grid max-w-[34rem] gap-2 sm:grid-cols-2 ${center ? "mx-auto" : ""}`}>
+      {links.map((l, i) => (
+        <li key={i} className="min-w-0">
+          <LinkCard url={l.url} label={l.label} />
+        </li>
+      ))}
+    </ul>
+  );
+}

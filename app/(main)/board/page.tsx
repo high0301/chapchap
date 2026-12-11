@@ -5,11 +5,13 @@ import { listBoardCategories, listBoardPosts, listBoardTags } from "@/lib/board"
 import { maskSecret, SECRET_TITLE } from "@/lib/secret";
 import { CHAT_FORMATS } from "@/lib/chat-parse";
 import { cx } from "@/lib/cx";
+import { clampPage, LIST_PAGE_SIZE, pageCount, pageSlice } from "@/lib/gallery-paging";
 import { dayKey } from "@/lib/time";
 import { BOARD_CATEGORY_MAX, BOARD_TAG_MAX } from "@/lib/types";
 import { ButtonLink, buttonClass } from "@/app/components/button";
 import { CategoryBar, EditButton } from "@/app/components/category-bar";
 import { EmptyState } from "@/app/components/empty-state";
+import { Pager } from "@/app/components/pager";
 import { ExportButton } from "@/app/components/export/export-button";
 import { PageShell, SpaceTitle } from "@/app/components/page-shell";
 import { resolveSpace, resolveViewerSpace } from "@/lib/spaces";
@@ -75,13 +77,18 @@ async function PostList({ searchParams }: { searchParams: Promise<Record<string,
     tags: [],
     memoCount: 0,
   }));
-  const tagHref = (tagId: number | null) => {
+  // 10개가 넘으면 ?page= 로 쪽을 나눈다. 카테고리·태그를 바꾸면 1쪽부터.
+  const page = clampPage(idParam(sp.page) ?? 1, posts.length, LIST_PAGE_SIZE);
+  const pages = pageCount(posts.length, LIST_PAGE_SIZE);
+  const listHref = (tagId: number | null, p = 1) => {
     const q = new URLSearchParams({ s: String(space.id) });
     if (category) q.set("category", String(category.id));
     if (tagId !== null) q.set("tag", String(tagId));
+    if (p > 1) q.set("page", String(p));
     const s = q.toString();
     return s ? `/board?${s}` : "/board";
   };
+  const tagHref = (tagId: number | null) => listHref(tagId);
 
   return (
     <ReadOnlyProvider value={viewer.readOnly}>
@@ -112,7 +119,7 @@ async function PostList({ searchParams }: { searchParams: Promise<Record<string,
         <EmptyState>{category || tag ? "조건에 맞는 게시물이 없습니다." : "아직 올린 대화가 없습니다."}</EmptyState>
       ) : (
         <ul className="flex flex-col gap-0.5">
-          {posts.map((p) => (
+          {pageSlice(posts, page, LIST_PAGE_SIZE).map((p) => (
             <li key={p.id} className="-mx-3 rounded-lg px-3 transition-colors hover:bg-wash">
               <Link href={`/board/${p.id}`} className="group flex items-center gap-4 py-3.5">
                 <div className="min-w-0 flex-1">
@@ -135,6 +142,16 @@ async function PostList({ searchParams }: { searchParams: Promise<Record<string,
             </li>
           ))}
         </ul>
+      )}
+      {pages > 1 && (
+        <Pager
+          page={page}
+          pages={pages}
+          total={posts.length}
+          size={LIST_PAGE_SIZE}
+          label="아카이브 쪽"
+          href={(p) => listHref(tag?.id ?? null, p)}
+        />
       )}
     </ReadOnlyProvider>
   );
