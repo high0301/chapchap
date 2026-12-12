@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "@/app/components/confirm-dialog";
 import { useReadOnly } from "@/app/components/read-only";
 import { LOG_PAGE_NAME_MAX, MAIN_PAGE_NAME, type LogPage } from "@/lib/types";
@@ -51,6 +51,9 @@ export function PageTabs({
   const [editing, setEditing] = useState<number | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  // 저장 중 표시. Enter 로 저장하면 busy 로 입력칸이 disabled 되며 포커스가 빠져 onBlur 가 한 번 더 저장을 부른다.
+  // state(busy)는 그 순간 아직 false 라 막지 못하므로 ref 로 막는다.
+  const savingRef = useRef(false);
   const [removing, setRemoving] = useState<LogPage | null>(null);
 
   const tabs: { id: number | null; name: string; ownerId: number | null }[] = [
@@ -61,6 +64,8 @@ export function PageTabs({
   async function submitNew() {
     const name = draft.trim();
     if (!name) return setAdding(false);
+    if (savingRef.current) return;
+    savingRef.current = true;
     setBusy(true);
     try {
       const data = await call(`/api/logs/${logId}/pages`, "POST", { name });
@@ -71,6 +76,7 @@ export function PageTabs({
     } catch (e) {
       alert((e as Error).message);
     } finally {
+      savingRef.current = false;
       setBusy(false);
     }
   }
@@ -79,6 +85,8 @@ export function PageTabs({
     const name = draft.trim();
     const old = pages.find((p) => p.id === id);
     if (!name || name === old?.name) return setEditing(null);
+    if (savingRef.current) return;
+    savingRef.current = true;
     setBusy(true);
     try {
       onPagesChanged(
@@ -88,6 +96,7 @@ export function PageTabs({
     } catch (e) {
       alert((e as Error).message);
     } finally {
+      savingRef.current = false;
       setBusy(false);
     }
   }
