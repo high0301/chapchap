@@ -14,7 +14,7 @@ import {
 import {
   BGM_MAX_BYTES,
   BGM_MAX_TRACKS,
-  BGM_TITLE_MAX,
+  cleanBgmTitle,
   parseBgmScope,
   parseYoutubeId,
   sniffAudio,
@@ -25,8 +25,7 @@ import {
 
 type Result = { error?: string };
 
-const cleanTitle = (s: unknown) =>
-  (typeof s === "string" ? s : "").replace(/\s+/g, " ").trim().slice(0, BGM_TITLE_MAX);
+const cleanTitle = cleanBgmTitle;
 
 /** 로그인·권한 확인. 통과하면 고칠 곳과 사용자를, 아니면 오류를 돌려준다. */
 async function authorize(rawScope: unknown) {

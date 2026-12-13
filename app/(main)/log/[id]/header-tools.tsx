@@ -43,6 +43,9 @@ export function HeaderTools({ children }: { children: ReactNode }) {
         slidesPerView="auto"
         freeMode={{ enabled: true, momentumRatio: 0.6 }}
         mousewheel={{ enabled: true, forceToAxis: true }}
+        // 버튼이 여는 팝업(핸드아웃 보기 등 dialog)은 DOM 으로는 슬라이드 안에 있다.
+        // 거기서 끌면 Swiper 가 밀기로 잡아 기본 동작을 막아서 글자를 고를(복사할) 수 없었다. 팝업 안에서는 밀지 않는다.
+        noSwipingSelector="dialog, [role='dialog'], .swiper-no-swiping"
         // 탭으로 가려진 버튼에 가면 그 버튼이 보이게 밀어 준다
         a11y={{ enabled: true, slideRole: "presentation" }}
         onSwiper={update}

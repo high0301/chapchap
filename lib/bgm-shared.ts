@@ -28,7 +28,41 @@ export const BGM_TITLE_MAX = 100;
 export const BGM_MAX_TRACKS = 100;
 export const BGM_ACCEPT = "audio/mpeg,audio/mp4,audio/x-m4a,audio/aac,audio/ogg,audio/wav,audio/x-wav,audio/flac,audio/webm,.mp3,.m4a,.aac,.ogg,.oga,.opus,.wav,.flac,.webm";
 
-export const bgmAudioUrl = (t: Pick<BgmTrack, "id" | "version">) => `/bgm/${t.id}?v=${t.version}`;
+/** 곡 제목 다듬기 (공백 하나로, 앞뒤 공백 빼고, 길이 제한) */
+export const cleanBgmTitle = (s: unknown) =>
+  (typeof s === "string" ? s : "").replace(/\s+/g, " ").trim().slice(0, BGM_TITLE_MAX);
+
+/**
+ * 새 로그를 만들 때 같이 올리는 BGM (아직 저장 전).
+ * 폼에 "bgm"(순서대로 곡 목록 JSON)과 "bgmFile"(파일 곡의 파일, 목록에 나온 순서대로)로 붙여 보낸다.
+ */
+export type BgmDraft =
+  | { key: string; kind: "file"; file: File; title: string }
+  | { key: string; kind: "youtube"; youtubeId: string; title: string };
+
+export const BGM_DRAFT_FIELD = "bgm";
+export const BGM_DRAFT_FILES = "bgmFile";
+/** 한 번에 보낼 수 있는 파일 크기 합 (서버 액션 본문 한도 101MB 안에서 다른 칸 몫을 남긴다) */
+export const BGM_DRAFT_MAX_TOTAL = 95 * 1024 * 1024;
+
+/** 폼 데이터에 BGM 을 붙인다. 너무 크면 오류 문구를 돌려준다. */
+export function appendBgmDraft(form: FormData, drafts: BgmDraft[]): string | null {
+  if (drafts.length === 0) return null;
+  if (drafts.length > BGM_MAX_TRACKS) return `BGM 은 ${BGM_MAX_TRACKS}곡까지 넣을 수 있습니다.`;
+  const total = drafts.reduce((n, d) => n + (d.kind === "file" ? d.file.size : 0), 0);
+  if (total > BGM_DRAFT_MAX_TOTAL) {
+    return `BGM 파일은 만들 때 모두 합쳐 ${BGM_DRAFT_MAX_TOTAL / 1024 / 1024}MB 까지 올릴 수 있습니다. 나머지는 로그를 만든 뒤 Edit 에서 올려 주세요.`;
+  }
+  form.set(
+    BGM_DRAFT_FIELD,
+    JSON.stringify(drafts.map((d) => (d.kind === "file" ? { kind: "file", title: d.title } : { kind: "youtube", youtubeId: d.youtubeId, title: d.title }))),
+  );
+  form.delete(BGM_DRAFT_FILES);
+  for (const d of drafts) if (d.kind === "file") form.append(BGM_DRAFT_FILES, d.file);
+  return null;
+}
+
+export const bgmAudioUrl =(t: Pick<BgmTrack, "id" | "version">) => `/bgm/${t.id}?v=${t.version}`;
 
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
 

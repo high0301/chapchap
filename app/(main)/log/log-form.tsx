@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import Link from "next/link";
 import { Avatar } from "@/app/components/avatar";
 import { Button, ButtonLink } from "@/app/components/button";
@@ -13,6 +13,8 @@ import { TagPicker } from "../gallery/tag-picker";
 import type { ScriptInfo } from "@/lib/scripts";
 import type { LogFormState } from "./actions";
 import { ScriptField } from "./script-field";
+import { BgmDraftField } from "@/app/components/bgm-draft-field";
+import { appendBgmDraft, type BgmDraft } from "@/lib/bgm-shared";
 
 type Props = {
   action: (prev: LogFormState, form: FormData) => Promise<LogFormState>;
@@ -39,10 +41,22 @@ type Props = {
   cancelHref: string;
   /** 스크립트 칸. 로그를 만든 사람에게만 준다 (새 로그는 늘 만든 사람). logId 는 고칠 때만. */
   script?: { logId?: number; info: ScriptInfo | null };
+  /** 새 로그를 만들 때 BGM 도 같이 고르게 한다 (고칠 때는 수정 화면 아래의 BGM 칸에서 바로 고친다) */
+  bgm?: boolean;
 };
 
-export function LogForm({ action, characters, logs, categories, myUserId, initial, submitLabel, cancelHref, script }: Props) {
-  const [state, formAction, pending] = useActionState(action, {});
+export function LogForm({ action, characters, logs, categories, myUserId, initial, submitLabel, cancelHref, script, bgm }: Props) {
+  // 만들 때 고른 BGM. 파일이라 폼 칸으로 두지 않고, 보낼 때 폼 데이터에 붙인다.
+  const [bgmDrafts, setBgmDrafts] = useState<BgmDraft[]>([]);
+  const bgmRef = useRef(bgmDrafts);
+  bgmRef.current = bgmDrafts;
+  const [state, formAction, pending] = useActionState(async (prev: LogFormState, form: FormData) => {
+    if (bgm) {
+      const error = appendBgmDraft(form, bgmRef.current);
+      if (error) return { error };
+    }
+    return action(prev, form);
+  }, {});
   const [selected, setSelected] = useState(() => new Set(initial.characterIds));
   const [category, setCategory] = useState(initial.category ?? null);
   const [prevLogId, setPrevLogId] = useState(initial.prevLogId ?? null);
@@ -200,6 +214,12 @@ export function LogForm({ action, characters, logs, categories, myUserId, initia
       <SectionAnchor id="log-secret" className="empty:hidden">
         <SecretFields initialSecret={initial.secret} hasPassword={initial.hasPassword} />
       </SectionAnchor>
+
+      {bgm && (
+        <SectionAnchor id="log-bgm">
+          <BgmDraftField drafts={bgmDrafts} onChange={setBgmDrafts} />
+        </SectionAnchor>
+      )}
 
       <div className="flex items-center gap-3">
         <Button type="submit" variant="solid" disabled={pending}>

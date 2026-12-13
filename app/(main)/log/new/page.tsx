@@ -37,7 +37,7 @@ async function Form({ searchParams }: { searchParams: Promise<Record<string, str
   return (
     <ResetOnNavigate>
       {/* 폼이 길어서 칸 이동 탭을 스크롤 영역 위에 붙여 둔다 */}
-      <StickySectionBar sections={logFormSections({ script: true, secret, bgm: false })} />
+      <StickySectionBar sections={logFormSections({ script: true, secret, bgm: true })} />
       <SecretEnabledProvider value={secret}>
         <LogForm
           action={createLog.bind(null, space.id)}
@@ -49,6 +49,7 @@ async function Form({ searchParams }: { searchParams: Promise<Record<string, str
           submitLabel="만들기"
           cancelHref={`/log?s=${space.id}`}
           script={{ info: null }}
+          bgm
         />
       </SecretEnabledProvider>
     </ResetOnNavigate>

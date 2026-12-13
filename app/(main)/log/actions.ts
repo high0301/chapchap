@@ -10,6 +10,7 @@ import { readSecretForm } from "@/lib/secret";
 import { HttpError } from "@/lib/http";
 import { parseScript, ScriptError } from "@/lib/script-format";
 import { saveScript } from "@/lib/scripts";
+import { readBgmDraft, saveBgmDraft } from "@/lib/bgm-draft";
 import { LOG_CATEGORY_MAX, normalizeTag } from "@/lib/types";
 
 export type LogFormState = { error?: string };
@@ -126,6 +127,9 @@ export async function createLog(rawSpaceId: number, _prev: LogFormState, form: F
   if ("error" in s) return { error: s.error };
   const sc = await readScriptForm(form);
   if ("error" in sc) return { error: sc.error };
+  // 만들 때 같이 고른 BGM. 로그를 만들기 전에 모두 검사한다.
+  const bgm = await readBgmDraft(form);
+  if ("error" in bgm) return { error: bgm.error };
 
   const res = await sql.begin(async (tx) => {
     const error = await checkPrev(tx, null, input.prevLogId);
@@ -148,6 +152,12 @@ export async function createLog(rawSpaceId: number, _prev: LogFormState, form: F
   // 로그는 이미 만들어졌으므로 스크립트가 실패해도 로그로 간다 (고치기에서 다시 올리면 된다)
   const scriptError = await uploadScript(user.id, res.id, sc.source);
   if (scriptError) console.error(scriptError);
+  // BGM 도 같다 (이미 검사했으니 저장만 한다)
+  try {
+    await saveBgmDraft(res.id, user.id, bgm.tracks);
+  } catch (e) {
+    console.error("로그 BGM 을 넣지 못했습니다", e);
+  }
   redirect(`/log/${res.id}`);
 }
 
