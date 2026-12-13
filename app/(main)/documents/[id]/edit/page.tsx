@@ -9,6 +9,8 @@ import { EmptyState } from "@/app/components/empty-state";
 import { PageShell } from "@/app/components/page-shell";
 import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
 import { SecretEnabledProvider } from "@/app/components/secret";
+import { StickySectionBar } from "@/app/components/section-nav";
+import { documentFormSections } from "../../form-sections";
 import { DocumentEditForm } from "../../document-edit-form";
 import { ActiveSpace } from "@/app/(main)/nav-links";
 
@@ -28,15 +30,18 @@ async function Form({ params }: { params: Promise<{ id: string }> }) {
   if (!doc) notFound();
   if (doc.uploaderId !== user.id) return <EmptyState>올린 사람만 고칠 수 있습니다.</EmptyState>;
   // txt 문서(글쓰기로 올린 글 포함)는 내용도 고친다
-  const [body, logOptions, linked] = await Promise.all([
+  const [body, logOptions, linked, secret] = await Promise.all([
     doc.kind === "txt" ? getDocumentText(doc.id).then((t) => t ?? "") : null,
     logPickerOptions(),
     listLinkedLogs("document", doc.id),
+    secretPostsEnabled(),
   ]);
   return (
     <ResetOnNavigate>
       <ActiveSpace id={doc.spaceId} />
-      <SecretEnabledProvider value={await secretPostsEnabled()}>
+      {/* 폼이 길어서 칸 이동 탭을 스크롤 영역 위에 붙여 둔다 */}
+      <StickySectionBar sections={documentFormSections({ body: body !== null, secret })} />
+      <SecretEnabledProvider value={secret}>
         <DocumentEditForm doc={doc} body={body} logOptions={logOptions} initialLogs={linked.map((l) => l.id)} />
       </SecretEnabledProvider>
     </ResetOnNavigate>

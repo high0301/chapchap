@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { requireViewer } from "@/lib/auth";
+import { listCharacterBgm } from "@/lib/bgm";
 import { getProfilePair, listProfiles } from "@/lib/data";
 import type { CharacterProfile } from "@/lib/types";
 import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
@@ -36,6 +37,8 @@ async function Stage({ searchParams }: { searchParams: Promise<Record<string, st
   const space = await resolveViewerSpace(viewer, "profile", sp.s);
   if (!space) return <EmptyState>프로필 게시판이 없습니다. Settings 의 메뉴에서 만들 수 있습니다.</EmptyState>;
   const [profiles, saved] = await Promise.all([listProfiles(), getProfilePair(space.id)]);
+  // 캐릭터 BGM (좌우 두 캐릭터의 곡을 이어서 튼다)
+  const bgm = await listCharacterBgm(profiles.map((p) => p.id));
   const known = (id: number | null) => (id !== null && profiles.some((p) => p.id === id) ? id : null);
   const fromParam = (v: unknown) => known(typeof v === "string" && /^\d{1,9}$/.test(v) ? Number(v) : null);
 
@@ -50,7 +53,7 @@ async function Stage({ searchParams }: { searchParams: Promise<Record<string, st
   return (
     <ResetOnNavigate>
       <ReadOnlyProvider value={viewer.readOnly}>
-        <ProfileStage key={space.id} spaceId={space.id} profiles={profiles} meId={viewer.actorId} initial={initial} saved={savedPair} />
+        <ProfileStage key={space.id} spaceId={space.id} profiles={profiles} meId={viewer.actorId} initial={initial} saved={savedPair} bgm={bgm} />
       </ReadOnlyProvider>
     </ResetOnNavigate>
   );

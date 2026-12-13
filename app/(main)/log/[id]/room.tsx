@@ -20,6 +20,7 @@ import { ChatPane, type PostListener } from "./chat-pane";
 import { Composer } from "./composer";
 import { GalleryStack } from "./gallery-stack";
 import { Handouts } from "./handouts";
+import { ScriptMark } from "../script-mark";
 import { LinksPanel } from "./links-panel";
 import { LinkedItems } from "./linked-items";
 import { PageTabs } from "./page-tabs";
@@ -432,6 +433,15 @@ export function Room({
           </h1>
           <p className="mt-0.5 text-[11px] leading-none whitespace-nowrap text-muted tabular-nums">{formatLogDate(log.logDate)}</p>
         </div>
+        {/* 스크립트가 올라간 로그 표시. 제목(h1)은 잘라 보이게 해 두어 말풍선이 잘리지 않게 바깥에 둔다 */}
+        {log.script && (
+          <ScriptMark
+            script={log.script}
+            placement="bottom"
+            hint="[@키워드] 로 부릅니다. 사용법은 핸드아웃에 있습니다."
+            className="text-muted hover:text-ink focus-visible:text-ink"
+          />
+        )}
         {/* 제목 옆 갤러리 더미. 펼쳐도 헤더 너비의 40% 안에서만 보인다. */}
         <GalleryStack logId={log.id} images={gallery} showGalleryLink={canViewGallery} />
         <ConnBadge conn={conn} />

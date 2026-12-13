@@ -3,6 +3,7 @@ import webpush from "web-push";
 import { sql } from "./db";
 import { vapidKeys, vapidSubject } from "./site-secrets";
 import type { Post } from "./types";
+import { scriptText } from "./export/shared";
 
 let configured: Promise<string> | undefined;
 
@@ -49,7 +50,9 @@ export async function notifyNewPost(post: Post, logTitle: string | null) {
   if (subs.length === 0) return;
 
   const speaker = post.character?.name ?? "지문";
-  const body = post.body.replace(/\s+/g, " ").trim();
+  const said = post.body.replace(/\s+/g, " ").trim();
+  // 스크립트 대답은 "[@키워드] → 대답" 으로
+  const body = post.script ? `${said} → ${scriptText(post.script).replace(/\s+/g, " ").trim()}` : said;
   const text = body.length > 120 ? body.slice(0, 120) + "…" : body;
   const dice = post.dice ? `[주사위 ${post.dice.notation} = ${post.dice.total}]` : "";
   const payload = JSON.stringify({

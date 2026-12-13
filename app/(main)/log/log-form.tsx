@@ -6,10 +6,13 @@ import { Avatar } from "@/app/components/avatar";
 import { Button, ButtonLink } from "@/app/components/button";
 import { FieldLabel, FormError, TextField } from "@/app/components/field";
 import { SecretFields } from "@/app/components/secret";
+import { SectionAnchor } from "@/app/components/section-nav";
 import type { CharacterWithOwner, GalleryLogRef, LogCategory, LogMode, StandingSide } from "@/lib/types";
 import { LogPicker } from "../gallery/log-picker";
 import { TagPicker } from "../gallery/tag-picker";
+import type { ScriptInfo } from "@/lib/scripts";
 import type { LogFormState } from "./actions";
+import { ScriptField } from "./script-field";
 
 type Props = {
   action: (prev: LogFormState, form: FormData) => Promise<LogFormState>;
@@ -34,9 +37,11 @@ type Props = {
   };
   submitLabel: string;
   cancelHref: string;
+  /** 스크립트 칸. 로그를 만든 사람에게만 준다 (새 로그는 늘 만든 사람). logId 는 고칠 때만. */
+  script?: { logId?: number; info: ScriptInfo | null };
 };
 
-export function LogForm({ action, characters, logs, categories, myUserId, initial, submitLabel, cancelHref }: Props) {
+export function LogForm({ action, characters, logs, categories, myUserId, initial, submitLabel, cancelHref, script }: Props) {
   const [state, formAction, pending] = useActionState(action, {});
   const [selected, setSelected] = useState(() => new Set(initial.characterIds));
   const [category, setCategory] = useState(initial.category ?? null);
@@ -79,14 +84,17 @@ export function LogForm({ action, characters, logs, categories, myUserId, initia
 
   return (
     <form action={formAction} className="flex max-w-xl flex-col gap-10">
-      <div className="grid gap-8 sm:grid-cols-[180px_1fr]">
+      {/* 칸마다 id 를 둔다: 화면 위의 칸 이동 탭(form-sections.ts)이 찾아간다 */}
+      <div id="log-basic" className="grid scroll-mt-16 gap-8 sm:grid-cols-[180px_1fr]">
         <TextField label="Date" className="tabular-nums" type="date" name="logDate" defaultValue={initial.logDate} required />
         <TextField label="Title (선택)" name="title" maxLength={100} defaultValue={initial.title ?? ""} placeholder="제목 없음" />
       </div>
 
-      <ModePicker initial={initial.mode ?? "unified"} />
+      <SectionAnchor id="log-layout">
+        <ModePicker initial={initial.mode ?? "unified"} />
+      </SectionAnchor>
 
-      <fieldset>
+      <fieldset id="log-characters" className="scroll-mt-16">
         <legend className="mb-1">
           <FieldLabel>Characters</FieldLabel>
         </legend>
@@ -157,7 +165,7 @@ export function LogForm({ action, characters, logs, categories, myUserId, initia
         )}
       </fieldset>
 
-      <div>
+      <div id="log-category" className="scroll-mt-16">
         <FieldLabel>Category</FieldLabel>
         <p className="mt-1 text-xs text-muted">하나만 고를 수 있습니다. 새 이름을 쓰고 Enter 를 누르면 카테고리가 만들어집니다.</p>
         {category !== null && <input type="hidden" name="category" value={category} />}
@@ -170,7 +178,7 @@ export function LogForm({ action, characters, logs, categories, myUserId, initia
         />
       </div>
 
-      <div>
+      <div id="log-previous" className="scroll-mt-16">
         <FieldLabel>Previous Log</FieldLabel>
         <p className="mt-1 text-xs text-muted">이 로그 바로 앞에 오는 로그를 고르면 둘이 순서대로 이어집니다. 한 로그 뒤에는 하나만 이어집니다.</p>
         {prevLogId !== null && <input type="hidden" name="prevLogId" value={prevLogId} />}
@@ -182,7 +190,16 @@ export function LogForm({ action, characters, logs, categories, myUserId, initia
         />
       </div>
 
-      <SecretFields initialSecret={initial.secret} hasPassword={initial.hasPassword} />
+      {script && (
+        <SectionAnchor id="log-script">
+          <ScriptField logId={script.logId} initial={script.info} />
+        </SectionAnchor>
+      )}
+
+      {/* 비밀글을 꺼 두면 SecretFields 가 아무것도 그리지 않는다 (탭에서도 뺀다) */}
+      <SectionAnchor id="log-secret" className="empty:hidden">
+        <SecretFields initialSecret={initial.secret} hasPassword={initial.hasPassword} />
+      </SectionAnchor>
 
       <div className="flex items-center gap-3">
         <Button type="submit" variant="solid" disabled={pending}>

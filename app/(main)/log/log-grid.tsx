@@ -7,6 +7,7 @@ import { Clock3, MessageSquareText } from "lucide-react";
 import { playPageFlip } from "@/lib/sfx";
 import { formatShort } from "@/lib/time";
 import type { LogCard } from "@/lib/types";
+import { ScriptMark } from "./script-mark";
 import { LockMark } from "@/app/components/secret";
 
 export function LogGrid({ logs }: { logs: LogCard[] }) {
@@ -45,9 +46,12 @@ export function LogGrid({ logs }: { logs: LogCard[] }) {
                 {log.title ?? <span className="font-normal text-muted">무제</span>}
               </p>
               <div className="mt-auto flex items-center justify-between gap-2 text-[11px] text-muted tabular-nums">
-                <span className="flex items-center gap-1">
-                  <MessageSquareText aria-hidden className="size-3.5" />
-                  {log.postCount}
+                <span className="flex items-center gap-2">
+                  <span className="flex items-center gap-1">
+                    <MessageSquareText aria-hidden className="size-3.5" />
+                    {log.postCount}
+                  </span>
+                  {log.script && <ScriptMark script={log.script} className="text-ink-soft" />}
                 </span>
                 {log.lastPostAt && (
                   <span className="flex items-center gap-1" title="마지막 글">

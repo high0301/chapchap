@@ -2,6 +2,7 @@ import { Avatar } from "@/app/components/avatar";
 import { EmojiText } from "@/app/components/emoji-text";
 import type { Post } from "@/lib/types";
 import { DiceResultView } from "./dice-result";
+import { ScriptResultView } from "./script-result";
 
 /** 발췌 이미지에 담는 글 목록. 화면의 글과 같은 모양(배포용: 둥근 아바타와 말풍선)에서 시간·책갈피·수정 버튼만 뺐다. */
 export function ExcerptPosts({ posts, isRight }: { posts: Post[]; /** 오른쪽에 붙일 글인지 (화면과 같게) */ isRight: (post: Post) => boolean }) {
@@ -16,6 +17,7 @@ export function ExcerptPosts({ posts, isRight }: { posts: Post[]; /** 오른쪽�
               </p>
             )}
             {post.dice && <DiceResultView dice={post.dice} center />}
+            {post.script && <ScriptResultView script={post.script} center />}
           </div>
         ) : (
           <div key={post.id} className={`flex gap-3 py-2 ${isRight(post) ? "flex-row-reverse" : ""}`}>
@@ -32,6 +34,7 @@ export function ExcerptPosts({ posts, isRight }: { posts: Post[]; /** 오른쪽�
                   {post.dice && <DiceResultView dice={post.dice} />}
                 </div>
               )}
+              {post.script && <ScriptResultView script={post.script} />}
             </div>
           </div>
         ),

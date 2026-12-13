@@ -9,6 +9,8 @@ import { EmptyState } from "@/app/components/empty-state";
 import { PageShell } from "@/app/components/page-shell";
 import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
 import { SecretEnabledProvider } from "@/app/components/secret";
+import { StickySectionBar } from "@/app/components/section-nav";
+import { boardFormSections } from "../../form-sections";
 import { updateBoardPost } from "../../actions";
 import { BoardForm } from "../../board-form";
 import { ActiveSpace } from "@/app/(main)/nav-links";
@@ -34,11 +36,13 @@ async function Form({ params }: { params: Promise<{ id: string }> }) {
   if (!post) notFound();
   const [categories, tags] = await Promise.all([listBoardCategories(post.spaceId), listBoardTags(post.spaceId)]);
   if (post.authorId !== user.id) return <EmptyState>올린 사람만 고칠 수 있습니다.</EmptyState>;
-  const secret = await getSecretInfo("board", post.id);
+  const [secret, secretEnabled] = await Promise.all([getSecretInfo("board", post.id), secretPostsEnabled()]);
   return (
     <ResetOnNavigate>
       <ActiveSpace id={post.spaceId} />
-      <SecretEnabledProvider value={await secretPostsEnabled()}>
+      {/* 폼이 길어서 칸 이동 탭을 스크롤 영역 위에 붙여 둔다 */}
+      <StickySectionBar sections={boardFormSections({ secret: secretEnabled })} />
+      <SecretEnabledProvider value={secretEnabled}>
         <BoardForm
           action={updateBoardPost.bind(null, post.id)}
           initial={{

@@ -1,5 +1,5 @@
 // 내보내기: 서버와 클라이언트가 함께 쓰는 타입과 규칙
-import type { DiceResult } from "../types";
+import type { DiceResult, PostScript } from "../types";
 
 /** 한 번에 PDF 로 묶을 수 있는 글 수 */
 export const EXPORT_MAX = 50;
@@ -88,4 +88,13 @@ export function formatDice(dice: DiceResult) {
     return `${g.rolls.length}d${g.sides} ${g.rolls.join("·")}${g.rolls.length > 1 ? ` = ${sum}` : ""}`;
   });
   return dice.groups.length > 1 ? `${groups.join(" / ")} (합계 ${dice.total})` : groups[0];
+}
+
+/** 대답들만 이어서: "…누구지? / 비가 올 것 같군." */
+export const scriptText = (script: PostScript) => script.replies.map((r) => r.text).join(" / ");
+
+/** "「문지기」 …누구지? (핸드아웃 공개: 낡은 지도)" — 스크립트 대답을 한 줄로 */
+export function formatScript(script: PostScript) {
+  const opened = script.revealed.length ? ` (핸드아웃 공개: ${script.revealed.join(", ")})` : "";
+  return `「${script.name}」 ${scriptText(script)}${opened}`;
 }

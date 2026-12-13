@@ -5,6 +5,7 @@ import { Button, ButtonLink } from "@/app/components/button";
 import { FieldHint, FieldLabel, FormError } from "@/app/components/field";
 import { LinkFields } from "@/app/components/link-fields";
 import { SecretFields } from "@/app/components/secret";
+import { SectionAnchor } from "@/app/components/section-nav";
 import { cx } from "@/lib/cx";
 import {
   CHAT_FORMATS,
@@ -111,7 +112,8 @@ export function BoardForm({
         <input key={id} type="hidden" name="logs" value={id} />
       ))}
 
-      <label className="block max-w-xl">
+      {/* 칸마다 id 를 둔다: 화면 위의 칸 이동 탭(form-sections.ts)이 찾아간다 */}
+      <label id="board-title" className="block max-w-xl scroll-mt-16">
         <FieldLabel>제목</FieldLabel>
         <input
           name="title"
@@ -123,7 +125,7 @@ export function BoardForm({
         />
       </label>
 
-      <div className="mt-8 grid max-w-4xl gap-8 md:grid-cols-2">
+      <div id="board-category" className="mt-8 grid max-w-4xl scroll-mt-16 gap-8 md:grid-cols-2">
         <div>
           <FieldLabel>카테고리</FieldLabel>
           <p className="mt-1 text-xs text-muted">하나만 고를 수 있습니다. 새 이름을 쓰고 Enter 를 누르면 만들어집니다.</p>
@@ -144,7 +146,7 @@ export function BoardForm({
         </div>
       </div>
 
-      <section className="mt-8 max-w-2xl">
+      <section id="board-links" className="mt-8 max-w-2xl scroll-mt-16">
         <FieldLabel>
           링크 <span className="tabular-nums">{links.filter((l) => l.url.trim()).length}</span>
         </FieldLabel>
@@ -152,7 +154,7 @@ export function BoardForm({
         <LinkFields links={links} onChange={setLinks} />
       </section>
 
-      <section className="mt-8 max-w-2xl">
+      <section id="board-logs" className="mt-8 max-w-2xl scroll-mt-16">
         <FieldLabel>
           로그 <span className="tabular-nums">{logIds.length}</span>
         </FieldLabel>
@@ -160,7 +162,7 @@ export function BoardForm({
         <LogPicker logs={logOptions} selected={logIds} onChange={setLogIds} />
       </section>
 
-      <fieldset className="mt-8">
+      <fieldset id="board-format" className="mt-8 scroll-mt-16">
         <legend>
           <FieldLabel>형식</FieldLabel>
         </legend>
@@ -176,7 +178,7 @@ export function BoardForm({
         </div>
       </fieldset>
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-2">
+      <div id="board-chat" className="mt-8 grid scroll-mt-16 gap-8 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col">
           <div className="flex items-center justify-between">
             <FieldLabel>대화 붙여 넣기</FieldLabel>
@@ -251,7 +253,10 @@ export function BoardForm({
         </section>
       )}
 
-      <SecretFields className="mt-8" initialSecret={initial.secret} hasPassword={initial.hasPassword} />
+      {/* 비밀글을 꺼 두면 SecretFields 가 아무것도 그리지 않는다 (탭에서도 뺀다) */}
+      <SectionAnchor id="board-secret" className="empty:hidden">
+        <SecretFields className="mt-8" initialSecret={initial.secret} hasPassword={initial.hasPassword} />
+      </SectionAnchor>
 
       <div className="mt-10 flex flex-wrap items-center gap-3">
         <Button type="submit" variant="solid" disabled={pending || messageCount === 0}>

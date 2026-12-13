@@ -9,6 +9,8 @@ import { CustomEmojiSeed } from "@/app/components/custom-emoji-store";
 import { EmojiAutocomplete } from "@/app/components/emoji-autocomplete";
 import { MemberOnly } from "@/app/components/member-only";
 import { logout } from "../actions";
+import { listBgmTracks } from "@/lib/bgm";
+import { BgmPlayer } from "./bgm-player";
 import { LoginLink } from "./login-link";
 import { NavLinks, NavLinksView } from "./nav-links";
 import { PushToggle } from "./push-toggle";
@@ -96,6 +98,10 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
       {/* 본문: 떠 있는 사이드바만큼 여백을 둔다 (모바일 위 5.5rem, 데스크톱 왼쪽 사이드바 폭 + 2rem. 폭은 테마 세부 편집의 --site-nav-w) */}
       <div className="site-body relative flex h-full min-h-0 min-w-0 flex-col pt-[calc(env(safe-area-inset-top)+5.25rem)] md:pt-0 md:pl-[calc(var(--site-nav-w,11rem)+2rem)]">
         {children}
+        {/* BGM 플레이어는 본문 영역 오른쪽 위에 띄운다 (떠 있는 메뉴 줄을 가리지 않게) */}
+        <Suspense fallback={null}>
+          <BgmSlot />
+        </Suspense>
       </div>
       <Suspense fallback={null}>
         <MemberOnly>
@@ -219,6 +225,15 @@ async function UserName() {
       <p className="truncate text-sm font-medium">{viewer.kind === "member" ? viewer.user.displayName : "방문자"}</p>
     </div>
   );
+}
+
+/**
+ * 오른쪽 위 BGM 플레이어. 사이트를 볼 수 있는 사람 누구에게나 나온다.
+ * 전체 BGM 이 비어 있어도 두는 것은 로그 방·프로필 화면이 자기 BGM 을 올릴 수 있어서다 (곡이 없으면 숨는다).
+ */
+async function BgmSlot() {
+  if (!(await getViewer())) return null;
+  return <BgmPlayer tracks={await listBgmTracks()} />;
 }
 
 /** 글 속 :이름: 을 바로 그림으로 보이도록 커스텀 이모지 목록을 화면에 미리 넣어 둔다. */

@@ -64,6 +64,24 @@ export type DiceResult = {
   total: number;
 };
 
+/** "[@키워드]" 하나에 대한 대답 */
+export type ScriptReply = {
+  /** 부른 키워드 (쓴 그대로). 없는 키워드에 기본 대답이면 fallback true */
+  keyword: string;
+  fallback: boolean;
+  text: string;
+  /** "모두 답하면 다음으로" 키워드에서 아직 다 답하지 않았을 때: 이번 차례에 답한 사람 수 / 참가자 수 (text 는 기다린다는 안내) */
+  waiting?: { done: number; total: number };
+};
+
+/** "[@키워드]" 가 들어간 글에 붙는 스크립트 대답 (lib/scripts.ts). 글 속에 부른 차례대로. */
+export type PostScript = {
+  name: string;
+  replies: ScriptReply[];
+  /** 이 글로 공개된 핸드아웃 제목 */
+  revealed: string[];
+};
+
 export type Post = {
   id: number;
   logId: number;
@@ -76,6 +94,7 @@ export type Post = {
   deleted: boolean;
   character: CharacterRef | null;
   dice: DiceResult | null;
+  script: PostScript | null;
   bookmark: Bookmark | null;
   /** 이 글에서 고른 스탠딩 이미지 id (없으면 null). 프로필 이미지는 character.avatarUrl 에 이미 반영돼 있다. */
   standingImageId: number | null;
@@ -124,6 +143,8 @@ export type Handout = {
   unread: boolean;
   /** 내가 올린 것 (숨기기는 올린 사람만) */
   mine: boolean;
+  /** 스크립트 사용법: 늘 공개, 숨기기·수정·삭제 없음 (스크립트를 바꾸거나 지울 때만 바뀐다) */
+  fixed: boolean;
 };
 export const HANDOUT_TITLE_MAX = 60;
 export const HANDOUT_BODY_MAX = 5000;
@@ -216,7 +237,12 @@ export type LogCard = LogSummary & {
   secret: boolean;
   /** 보는 사람이 읽을 수 없는 비밀글 (목록에서 제목을 가렸다) */
   locked?: boolean;
+  /** 올려 둔 스크립트. 없으면 null */
+  script: LogScriptRef | null;
 };
+
+/** 로그에 올려 둔 스크립트 (lib/scripts.ts) 의 이름과 키워드 항목 수. 목록·상세에 표시한다. */
+export type LogScriptRef = { name: string; entries: number };
 
 export type GalleryPhoto = { id: number; width: number; height: number };
 

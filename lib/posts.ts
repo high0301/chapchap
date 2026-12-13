@@ -3,16 +3,10 @@ import type { TransactionSql } from "postgres";
 import { sql } from "./db";
 import { getPost } from "./data";
 import { HttpError } from "./http";
-import { CHANNEL } from "./realtime";
+import { lockLog } from "./log-lock";
+import { CHANNEL, notifyMeta } from "./realtime";
+import { resolveScript } from "./scripts";
 import { POST_MAX_LENGTH, type BoardLink, type DiceResult, type PostKind } from "./types";
-
-// 같은 로그에 대한 쓰기를 직렬화해서 rev 순서 = 커밋 순서가 되게 한다.
-// 그래야 클라이언트가 "rev > 마지막으로 본 rev" 로 재동기화할 때 빠지는 글이 없다.
-const LOCK_NS = 7001;
-
-async function lockLog(tx: TransactionSql, logId: number) {
-  await tx`select pg_advisory_xact_lock(${LOCK_NS}, ${logId})`;
-}
 
 async function notify(tx: TransactionSql, logId: number, rev: number) {
   await tx`select pg_notify(${CHANNEL}, ${JSON.stringify({ logId, rev })})`;
@@ -44,6 +38,7 @@ export async function createPost(
     links?: BoardLink[];
   },
 ) {
+  let revealed = false;
   const id = await sql.begin(async (tx) => {
     await lockLog(tx, logId);
     const [log] = await tx`select id from logs where id = ${logId}`;
@@ -76,10 +71,14 @@ export async function createPost(
       }
     }
 
+    // "[@키워드]" 가 들어 있으면 스크립트 대답을 글에 붙인다 (차례 넘기기·숨은 핸드아웃 공개도 이 트랜잭션 안에서)
+    const script = await resolveScript(tx, logId, userId, input.body);
+    revealed = !!script?.revealed.length;
+
     const [row] = await tx<{ id: number; rev: number }[]>`
-      insert into posts (log_id, page_id, author_id, kind, character_id, body, dice, standing_image_id, avatar_image_id, links)
+      insert into posts (log_id, page_id, author_id, kind, character_id, body, dice, script, standing_image_id, avatar_image_id, links)
       values (${logId}, ${input.pageId ?? null}, ${userId}, ${input.kind}, ${input.kind === "character" ? input.characterId : null}, ${input.body},
-              ${input.dice ? sql.json(input.dice) : null},
+              ${input.dice ? sql.json(input.dice) : null}, ${script ? sql.json(script) : null},
               ${input.kind === "character" ? (input.standingImageId ?? null) : null},
               ${input.kind === "character" ? (input.avatarImageId ?? null) : null},
               ${sql.json(input.links ?? [])})
@@ -88,6 +87,8 @@ export async function createPost(
     await notify(tx, logId, row.rev);
     return row.id;
   });
+  // 공개된 핸드아웃은 보고 있는 모두에게 팝업으로 뜬다
+  if (revealed) await notifyMeta(logId, "handouts");
   return (await getPost(id))!;
 }
 
@@ -108,7 +109,9 @@ export async function editPost(
     await lockLog(tx, logId);
     const [post] = await tx<{ character_id: number | null }[]>`
       select character_id from posts
-      where id = ${postId} and log_id = ${logId} and author_id = ${userId} and deleted_at is null`;
+      where id = ${postId} and log_id = ${logId} and author_id = ${userId} and deleted_at is null
+        and script is null`;
+    // 스크립트 대답이 붙은 글은 고치면 대답과 어긋나므로 고칠 수 없다 (지우기만 된다)
     if (!post) throw new HttpError(404, "수정할 수 있는 글이 아닙니다.");
     // 지문에는 표정이 없다.
     const setLook = look !== undefined && post.character_id !== null;

@@ -10,6 +10,8 @@ import { LogForm } from "../log-form";
 import { PageShell } from "@/app/components/page-shell";
 import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
 import { SecretEnabledProvider } from "@/app/components/secret";
+import { StickySectionBar } from "@/app/components/section-nav";
+import { logFormSections } from "../form-sections";
 
 export default function NewLogPage({ searchParams }: PageProps<"/log/new">) {
   return (
@@ -26,14 +28,17 @@ async function Form({ searchParams }: { searchParams: Promise<Record<string, str
   // ?s= 의 게시판에 만든다 (없으면 기본 로그 게시판)
   const space = await resolveSpace("log", (await searchParams).s);
   if (!space) notFound();
-  const [characters, logs, categories] = await Promise.all([
+  const [characters, logs, categories, secret] = await Promise.all([
     listAllCharacters(),
     listLogRefs(space.id),
     listLogCategories(space.id),
+    secretPostsEnabled(),
   ]);
   return (
     <ResetOnNavigate>
-      <SecretEnabledProvider value={await secretPostsEnabled()}>
+      {/* 폼이 길어서 칸 이동 탭을 스크롤 영역 위에 붙여 둔다 */}
+      <StickySectionBar sections={logFormSections({ script: true, secret, bgm: false })} />
+      <SecretEnabledProvider value={secret}>
         <LogForm
           action={createLog.bind(null, space.id)}
           characters={characters}
@@ -43,6 +48,7 @@ async function Form({ searchParams }: { searchParams: Promise<Record<string, str
           initial={{ logDate: todayInSeoul(), title: null, characterIds: characters.filter((c) => c.ownerId === user.id).map((c) => c.id) }}
           submitLabel="만들기"
           cancelHref={`/log?s=${space.id}`}
+          script={{ info: null }}
         />
       </SecretEnabledProvider>
     </ResetOnNavigate>

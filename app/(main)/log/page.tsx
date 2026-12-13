@@ -65,7 +65,7 @@ async function Logs({ searchParams }: { searchParams: SP }) {
     typeof sp.category === "string" && /^\d{1,9}$/.test(sp.category)
       ? categories.find((c) => c.id === Number(sp.category))
       : undefined;
-  const logs = await maskSecret("log", await listLogs(space.id, current?.id), () => ({ title: SECRET_TITLE }));
+  const logs = await maskSecret("log", await listLogs(space.id, current?.id), () => ({ title: SECRET_TITLE, script: null }));
   return (
     <ReadOnlyProvider value={viewer.readOnly}>
       <CategoryBar

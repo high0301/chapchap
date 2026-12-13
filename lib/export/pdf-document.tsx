@@ -10,7 +10,7 @@ import type { LogDetail } from "../data";
 import type { ExportHandout } from "../handouts";
 import { dayKey, formatLogDate, formatShort, formatTime } from "../time";
 import type { BoardComment, BoardLink, BoardMemo, BoardPost, Bookmark, Post } from "../types";
-import { formatDice } from "./shared";
+import { formatDice, formatScript, scriptText } from "./shared";
 
 /**
  * pageName: 탭(채팅 페이지)으로 나뉜 로그의 한 탭만 담을 때 그 탭 이름
@@ -137,7 +137,13 @@ function BookmarkNotes({ bookmark, center }: { bookmark: Bookmark; center?: bool
 
 function PostView({ post }: { post: Post }) {
   const time = `${formatTime(post.createdAt)}${post.editedAt ? " · 수정됨" : ""}`;
-  const dice = post.dice && <Text style={[s.dice, post.kind === "narration" ? { textAlign: "center" } : {}]}>{formatDice(post.dice)}</Text>;
+  const center = post.kind === "narration" ? { textAlign: "center" as const } : {};
+  const dice = (
+    <>
+      {post.dice && <Text style={[s.dice, center]}>{formatDice(post.dice)}</Text>}
+      {post.script && <Text style={[s.dice, center]}>{formatScript(post.script)}</Text>}
+    </>
+  );
   const bookmark = post.bookmark;
 
   if (post.kind === "narration") {
@@ -189,7 +195,7 @@ function BookmarkIndex({ posts }: { posts: Post[] }) {
     <View style={s.index}>
       <Text style={s.indexTitle}>책갈피 {posts.length}</Text>
       {posts.map((p) => {
-        const text = [p.body, p.dice && formatDice(p.dice)].filter(Boolean).join(" ").replace(/\s+/g, " ");
+        const text = [p.body, p.dice && formatDice(p.dice), p.script && formatScript(p.script)].filter(Boolean).join(" ").replace(/\s+/g, " ");
         const notes = p.bookmark!.notes.length;
         return (
           <Link key={p.id} src={`#${postAnchor(p.id)}`} style={s.indexRow}>
@@ -209,7 +215,7 @@ function BookmarkIndex({ posts }: { posts: Post[] }) {
 /** 글 하나가 차지하는 대략의 분량 (splitLong 용) */
 function postWeight(post: Post) {
   const notes = post.bookmark ? 40 + post.bookmark.notes.reduce((n, note) => n + note.body.length + 40, 0) : 0;
-  return ITEM_CHARS + post.body.length + (post.dice ? 30 : 0) + notes + post.links.length * 60;
+  return ITEM_CHARS + post.body.length + (post.dice ? 30 : 0) + (post.script ? 30 + scriptText(post.script).length : 0) + notes + post.links.length * 60;
 }
 
 function LogPages({ log, siteTitle }: { log: PdfLog; siteTitle: string }) {

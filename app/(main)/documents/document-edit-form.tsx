@@ -5,6 +5,7 @@ import { AutoTextarea } from "@/app/components/auto-textarea";
 import { Button, ButtonLink } from "@/app/components/button";
 import { FieldHint, FieldLabel, FormError } from "@/app/components/field";
 import { SecretFields } from "@/app/components/secret";
+import { SectionAnchor } from "@/app/components/section-nav";
 import { DOCUMENT_TITLE_MAX, type DocumentItem, type GalleryLogRef } from "@/lib/types";
 import { LogPicker } from "../gallery/log-picker";
 import { updateDocument, type DocumentFormState } from "./actions";
@@ -27,12 +28,13 @@ export function DocumentEditForm({
   const [logIds, setLogIds] = useState(initialLogs);
   return (
     <form action={action} className="max-w-3xl box-soft p-5">
-      <label className="block">
+      {/* 칸마다 id 를 둔다: 화면 위의 칸 이동 탭(form-sections.ts)이 찾아간다 */}
+      <label id="document-title" className="block scroll-mt-16">
         <FieldLabel>제목</FieldLabel>
         <input name="title" required defaultValue={doc.title} maxLength={DOCUMENT_TITLE_MAX} className="field mt-2" />
       </label>
       {initialBody !== null && (
-        <label className="mt-6 block">
+        <label id="document-body" className="mt-6 block scroll-mt-16">
           <FieldLabel>내용</FieldLabel>
           <AutoTextarea
             name="body"
@@ -46,7 +48,7 @@ export function DocumentEditForm({
           <FieldHint>메모는 줄 번호에 붙어 있어서, 줄을 넣거나 빼면 다른 줄 옆으로 옮겨 보일 수 있습니다.</FieldHint>
         </label>
       )}
-      <div className="mt-6">
+      <div id="document-logs" className="mt-6 scroll-mt-16">
         <FieldLabel>
           로그 <span className="tabular-nums">{logIds.length}</span>
         </FieldLabel>
@@ -56,7 +58,9 @@ export function DocumentEditForm({
         ))}
         <LogPicker logs={logOptions} selected={logIds} onChange={setLogIds} />
       </div>
-      <SecretFields className="mt-6" initialSecret={doc.secret} hasPassword={doc.hasPassword} />
+      <SectionAnchor id="document-secret" className="empty:hidden">
+        <SecretFields className="mt-6" initialSecret={doc.secret} hasPassword={doc.hasPassword} />
+      </SectionAnchor>
       <div className="mt-6 flex items-center justify-end gap-3">
         <FormError>{state.error}</FormError>
         <ButtonLink href={`/documents/${doc.id}`} variant="subtle">

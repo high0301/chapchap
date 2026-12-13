@@ -4,11 +4,14 @@ const isDev = process.env.NODE_ENV !== "production";
 
 // 'unsafe-inline' 스크립트는 Next.js 의 인라인 부트스트랩 스크립트 때문에 필요하다.
 // 사용자 입력은 전부 React 텍스트로만 렌더링되므로(HTML 미허용) XSS 표면은 작다.
+// BGM 의 유튜브 곡은 유튜브 공식 IFrame Player API 로 튼다 (app/(main)/bgm-player.tsx):
+// API 스크립트(www.youtube.com), 개인정보 보호 모드 플레이어(www.youtube-nocookie.com), 설정 화면 썸네일(i.ytimg.com).
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' 'unsafe-inline' https://www.youtube.com${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  "img-src 'self' data: blob: https://i.ytimg.com",
+  "frame-src https://www.youtube-nocookie.com",
   "font-src 'self'",
   "connect-src 'self'",
   "worker-src 'self'",

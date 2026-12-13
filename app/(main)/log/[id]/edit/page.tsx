@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getLog, listAllCharacters, listLogCategories, listLogRefs } from "@/lib/data";
+import { listBgm } from "@/lib/bgm";
+import { getScriptInfo } from "@/lib/scripts";
 import { parseIdParam } from "@/lib/params";
 import { getSecretInfo, secretPostsEnabled } from "@/lib/secret";
 import { updateLog } from "../../actions";
@@ -11,6 +13,9 @@ import { PageShell } from "@/app/components/page-shell";
 import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
 import { ActiveSpace } from "@/app/(main)/nav-links";
 import { SecretEnabledProvider } from "@/app/components/secret";
+import { BgmSection } from "@/app/components/bgm-section";
+import { SectionAnchor, StickySectionBar } from "@/app/components/section-nav";
+import { logFormSections } from "../../form-sections";
 
 export default function EditLogPage({ params }: PageProps<"/log/[id]/edit">) {
   return (
@@ -33,11 +38,19 @@ async function Form({ params }: { params: Promise<{ id: string }> }) {
     listLogCategories(log.spaceId),
     getSecretInfo("log", id),
   ]);
+  // 로그 BGM 은 만든 사람만 고친다
+  const mine = log.createdBy === user.id;
+  const bgm = mine ? await listBgm({ kind: "log", id: log.id }) : [];
+  // 스크립트도 만든 사람만 올리고 다룬다
+  const script = mine ? await getScriptInfo(user.id, log.id) : null;
+  const secretEnabled = await secretPostsEnabled();
 
   return (
     <ResetOnNavigate>
       <ActiveSpace id={log.spaceId} />
-      <SecretEnabledProvider value={await secretPostsEnabled()}>
+      {/* 폼이 길어서 칸 이동 탭을 스크롤 영역 위에 붙여 둔다 */}
+      <StickySectionBar sections={logFormSections({ script: mine, secret: secretEnabled, bgm: mine })} />
+      <SecretEnabledProvider value={secretEnabled}>
         <LogForm
           action={updateLog.bind(null, log.id)}
           characters={characters}
@@ -58,9 +71,15 @@ async function Form({ params }: { params: Promise<{ id: string }> }) {
           }}
           submitLabel="저장"
           cancelHref={`/log/${log.id}`}
+          script={mine ? { logId: log.id, info: script } : undefined}
         />
       </SecretEnabledProvider>
-      {log.createdBy === user.id && (
+      {mine && (
+        <SectionAnchor id="log-bgm">
+          <BgmSection scope={{ kind: "log", id: log.id }} tracks={bgm} />
+        </SectionAnchor>
+      )}
+      {mine && (
         <section className="mt-20 max-w-xl border-t border-line-soft pt-6">
           <DeleteLogButton logId={log.id} />
         </section>

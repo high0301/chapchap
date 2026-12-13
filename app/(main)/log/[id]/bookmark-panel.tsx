@@ -7,6 +7,7 @@ import { AutoTextarea } from "@/app/components/auto-textarea";
 import { ConfirmDialog } from "@/app/components/confirm-dialog";
 import { ReactionBar } from "@/app/components/reaction-bar";
 import { formatDateTime, formatShort } from "@/lib/time";
+import { scriptText } from "@/lib/export/shared";
 import { BOOKMARK_NOTE_MAX_LENGTH, type Post, type ReactionKey } from "@/lib/types";
 import { EmojiText } from "@/app/components/emoji-text";
 import { useReadOnly } from "@/app/components/read-only";
@@ -106,6 +107,7 @@ export function BookmarkPanel({ logId, me, entries, activeId, onClose, onJump, o
 
 function excerpt(p: Post) {
   const text = p.body.replace(/\s+/g, " ").trim();
+  if (text && p.script) return `${text} → ${scriptText(p.script).replace(/\s+/g, " ")}`;
   if (text) return text;
   if (p.dice) return `주사위 ${p.dice.notation} = ${p.dice.total}`;
   return "";

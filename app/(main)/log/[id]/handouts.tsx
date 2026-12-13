@@ -629,7 +629,10 @@ function HandoutViewer({
                 {handout.createdByName ? `${handout.createdByName} · ` : ""}
                 {formatDateTime(handout.updatedAt)}
               </span>
-              {!readOnly && (
+              {/* 스크립트 사용법은 늘 모두에게 공개된 채로 둔다. 로그 고치기의 Script 칸에서 바꾸거나 지울 때만 바뀐다 */}
+              {handout.fixed ? (
+                <span className="shrink-0 text-[11px] text-muted">스크립트 사용법</span>
+              ) : !readOnly && (
                 <>
                   {!handout.published && (
                     <button type="button" onClick={() => setConfirming("publish")} className="text-[12px] font-medium hover:underline">

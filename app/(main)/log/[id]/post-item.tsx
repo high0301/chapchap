@@ -11,6 +11,7 @@ import { LinkCard } from "@/app/components/link-card";
 import { LinkFields } from "@/app/components/link-fields";
 import { BookmarkGlyph } from "./bookmark-panel";
 import { DiceResultView } from "./dice-result";
+import { ScriptResultView } from "./script-result";
 import { ExpressionTags, type Look } from "./expression-tags";
 import { EmojiText } from "@/app/components/emoji-text";
 import { useReadOnly } from "@/app/components/read-only";
@@ -108,6 +109,8 @@ export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, o
   const actions = mine && !readOnly && !editing && (
     <>
       <span className="flex gap-3 text-[11px] text-muted opacity-100 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 md:opacity-0">
+        {/* 스크립트 대답이 붙은 글은 고치면 대답과 어긋나므로 지우기만 된다 */}
+        {!post.script && (
         <button
           onClick={() => {
             setDraft(post.body);
@@ -119,6 +122,7 @@ export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, o
         >
           수정
         </button>
+        )}
         <button onClick={() => setConfirming(true)} disabled={busy} className="hover:text-danger">
           삭제
         </button>
@@ -174,6 +178,7 @@ export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, o
           )
         )}
         {post.dice && <DiceResultView dice={post.dice} center />}
+        {post.script && <ScriptResultView script={post.script} center />}
         {!editing && <PostLinks links={post.links} center />}
         <div className="mt-3 flex items-center justify-center gap-3">
           {meta}
@@ -216,6 +221,7 @@ export const PostItem = memo(function PostItem({ post, mine, logId, onChanged, o
             </div>
           )
         )}
+        {post.script && <ScriptResultView script={post.script} />}
         {!editing && <PostLinks links={post.links} />}
       </div>
     </article>

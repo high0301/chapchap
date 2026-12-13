@@ -8,6 +8,8 @@ import { secretPostsEnabled } from "@/lib/secret";
 import { PageShell } from "@/app/components/page-shell";
 import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
 import { SecretEnabledProvider } from "@/app/components/secret";
+import { StickySectionBar } from "@/app/components/section-nav";
+import { boardFormSections } from "../form-sections";
 import { createBoardPost } from "../actions";
 import { BoardForm } from "../board-form";
 
@@ -26,10 +28,17 @@ async function Form({ searchParams }: { searchParams: Promise<Record<string, str
   // ?s= 의 게시판에 올린다 (없으면 기본 아카이브)
   const space = await resolveSpace("board", (await searchParams).s);
   if (!space) notFound();
-  const [categories, tags, logOptions] = await Promise.all([listBoardCategories(space.id), listBoardTags(space.id), logPickerOptions()]);
+  const [categories, tags, logOptions, secret] = await Promise.all([
+    listBoardCategories(space.id),
+    listBoardTags(space.id),
+    logPickerOptions(),
+    secretPostsEnabled(),
+  ]);
   return (
     <ResetOnNavigate>
-      <SecretEnabledProvider value={await secretPostsEnabled()}>
+      {/* 폼이 길어서 칸 이동 탭을 스크롤 영역 위에 붙여 둔다 */}
+      <StickySectionBar sections={boardFormSections({ secret })} />
+      <SecretEnabledProvider value={secret}>
         <BoardForm
           action={createBoardPost.bind(null, space.id)}
           initial={{ title: "", format: null, raw: "", speakers: [], category: null, tags: [], links: [], logs: [] }}

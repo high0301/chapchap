@@ -37,6 +37,9 @@ export type ExportHandout = Awaited<ReturnType<typeof listHandoutsForExport>>[nu
 const visibleTo = (userId: number | null) =>
   userId === null ? sql`h.published_at is not null` : sql`(h.published_at is not null or h.created_by = ${userId})`;
 
+/** 스크립트 사용법은 늘 공개된 채로 둔다: 고치기·숨기기·지우기에서 뺀다 (lib/scripts.ts 가 바꾸거나 지운다) */
+const notGuide = () => sql`h.script_role is distinct from 'guide'`;
+
 type Row = {
   id: number;
   title: string;
@@ -51,6 +54,7 @@ type Row = {
   published: boolean;
   unread: boolean;
   mine: boolean;
+  fixed: boolean;
 };
 
 function toHandout(r: Row): Handout {
@@ -69,6 +73,7 @@ function toHandout(r: Row): Handout {
     published: r.published,
     unread: r.unread,
     mine: r.mine,
+    fixed: r.fixed,
   };
 }
 
@@ -78,6 +83,7 @@ export async function listHandouts(logId: number, userId: number | null): Promis
     select h.id, h.title, h.body, h.image is not null as has_image, h.image_width, h.image_height, h.links,
            h.created_by, u.display_name as created_by_name, h.updated_at,
            h.published_at is not null as published,
+           h.script_role is not distinct from 'guide' as fixed,
            ${userId === null ? sql`false` : sql`h.created_by is not distinct from ${userId}`} as mine,
            ${
              userId === null
@@ -154,7 +160,7 @@ export async function updateHandout(userId: number, logId: number, id: number, i
     update log_handouts h set title = ${input.title}, body = ${input.body}, links = ${sql.json(input.links)}, updated_at = now()
       ${img === undefined ? sql`` : sql`, image = ${img?.data ?? null}, image_width = ${img?.width ?? null}, image_height = ${img?.height ?? null}`}
       ${input.publish ? sql`, published_at = coalesce(h.published_at, now())` : sql``}
-    where h.id = ${id} and h.log_id = ${logId} and ${visibleTo(userId)}
+    where h.id = ${id} and h.log_id = ${logId} and ${visibleTo(userId)} and ${notGuide()}
     returning h.id`;
   if (rows.length === 0) throw new HttpError(404, "핸드아웃을 찾을 수 없습니다.");
   await notifyMeta(logId, "handouts");
@@ -173,7 +179,7 @@ export async function setHandoutPublished(userId: number, logId: number, id: num
     : await sql.begin(async (tx) => {
         const hidden = await tx`
           update log_handouts h set published_at = null
-          where h.id = ${id} and h.log_id = ${logId} and h.created_by = ${userId}
+          where h.id = ${id} and h.log_id = ${logId} and h.created_by = ${userId} and ${notGuide()}
           returning h.id`;
         if (hidden.length) await tx`delete from log_handout_reads where handout_id = ${id}`;
         return hidden;
@@ -192,7 +198,7 @@ export async function markHandoutRead(userId: number, logId: number, id: number)
 }
 
 export async function deleteHandout(userId: number, logId: number, id: number) {
-  const rows = await sql`delete from log_handouts h where h.id = ${id} and h.log_id = ${logId} and ${visibleTo(userId)} returning h.id`;
+  const rows = await sql`delete from log_handouts h where h.id = ${id} and h.log_id = ${logId} and ${visibleTo(userId)} and ${notGuide()} returning h.id`;
   if (rows.length === 0) throw new HttpError(404, "핸드아웃을 찾을 수 없습니다.");
   await notifyMeta(logId, "handouts");
 }

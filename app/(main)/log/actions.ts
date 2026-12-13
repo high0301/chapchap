@@ -7,6 +7,9 @@ import { requireUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { checkSpace } from "@/lib/spaces";
 import { readSecretForm } from "@/lib/secret";
+import { HttpError } from "@/lib/http";
+import { parseScript, ScriptError } from "@/lib/script-format";
+import { saveScript } from "@/lib/scripts";
 import { LOG_CATEGORY_MAX, normalizeTag } from "@/lib/types";
 
 export type LogFormState = { error?: string };
@@ -44,6 +47,31 @@ function parseForm(form: FormData) {
   // 화면 방식. personal(통합·개인): 참가자별 개인 대화창 좌우 + 통합 대화 플로팅 창
   const mode = form.get("mode") === "personal" ? "personal" : "unified";
   return { date, title: title || null, characterIds, sides, bubbleSides, category, prevLogId, mode } as const;
+}
+
+/** 폼에 고른 스크립트 JSON (없으면 null). 로그를 저장하기 전에 먼저 검사한다. */
+async function readScriptForm(form: FormData): Promise<{ source: string | null } | { error: string }> {
+  const file = form.get("script");
+  if (!(file instanceof File) || file.size === 0) return { source: null };
+  const source = await file.text();
+  try {
+    parseScript(source);
+  } catch (e) {
+    return { error: `스크립트: ${e instanceof ScriptError ? e.message : "파일을 읽지 못했습니다."}` };
+  }
+  return { source };
+}
+
+/** 로그를 저장한 뒤 스크립트를 올린다. 실패하면 안내 문구 */
+async function uploadScript(userId: number, logId: number, source: string | null) {
+  if (source === null) return null;
+  try {
+    await saveScript(userId, logId, source);
+    return null;
+  } catch (e) {
+    if (e instanceof HttpError) return `스크립트를 올리지 못했습니다: ${e.message}`;
+    throw e;
+  }
 }
 
 const CATEGORY_TOO_LONG = `카테고리 이름은 ${LOG_CATEGORY_MAX}자까지 쓸 수 있습니다.`;
@@ -96,6 +124,8 @@ export async function createLog(rawSpaceId: number, _prev: LogFormState, form: F
   if ("error" in input) return { error: input.error };
   const s = await readSecretForm(form);
   if ("error" in s) return { error: s.error };
+  const sc = await readScriptForm(form);
+  if ("error" in sc) return { error: sc.error };
 
   const res = await sql.begin(async (tx) => {
     const error = await checkPrev(tx, null, input.prevLogId);
@@ -115,16 +145,21 @@ export async function createLog(rawSpaceId: number, _prev: LogFormState, form: F
     return { id: log.id };
   });
   if ("error" in res) return { error: res.error };
+  // 로그는 이미 만들어졌으므로 스크립트가 실패해도 로그로 간다 (고치기에서 다시 올리면 된다)
+  const scriptError = await uploadScript(user.id, res.id, sc.source);
+  if (scriptError) console.error(scriptError);
   redirect(`/log/${res.id}`);
 }
 
 export async function updateLog(logId: number, _prev: LogFormState, form: FormData): Promise<LogFormState> {
-  await requireUser();
+  const user = await requireUser();
   if (!Number.isInteger(logId)) return { error: "잘못된 요청입니다." };
   const input = parseForm(form);
   if ("error" in input) return { error: input.error };
   const s = await readSecretForm(form);
   if ("error" in s) return { error: s.error };
+  const sc = await readScriptForm(form);
+  if ("error" in sc) return { error: sc.error };
 
   const error = await sql.begin(async (tx) => {
     const [found] = await tx<{ space_id: number }[]>`select space_id from logs where id = ${logId} for update`;
@@ -151,6 +186,9 @@ export async function updateLog(logId: number, _prev: LogFormState, form: FormDa
     return null;
   });
   if (error) return { error };
+  // 스크립트는 로그를 만든 사람만 올린다 (saveScript 가 확인한다)
+  const scriptError = await uploadScript(user.id, logId, sc.source);
+  if (scriptError) return { error: scriptError };
   redirect(`/log/${logId}`);
 }
 

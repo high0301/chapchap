@@ -2,7 +2,7 @@ import "server-only";
 import { sql } from "./db";
 import { reactionsOf } from "./reactions";
 import { characterImageUrl, type CharacterImage, type GalleryItem, type GalleryLogRef, type GalleryPhoto, type GalleryTag, type GalleryThumb } from "./types";
-import type { BoardLink, Bookmark, CharacterProfile, CharacterRef, CharacterWithOwner, DiceResult, DocumentItem, LogCard, LogCategory, LogMode, LogSummary, Post, StandingSide } from "./types";
+import type { BoardLink, Bookmark, CharacterProfile, CharacterRef, CharacterWithOwner, DiceResult, DocumentItem, PostScript, LogScriptRef, LogCard, LogCategory, LogMode, LogSummary, Post, StandingSide } from "./types";
 
 // 이 모듈의 함수들은 권한 확인이 끝난 호출부에서만 쓴다.
 // (로그는 로그인한 사용자 모두가 볼 수 있고, 수정 권한은 각 호출부에서 확인)
@@ -102,6 +102,10 @@ export async function getMyCharacter(id: number, userId: number): Promise<Charac
 // ---------- logs ----------
 
 /** 로그(별칭 l)의 카테고리 (json, 없으면 null) */
+/** 로그에 올려 둔 스크립트 { name, entries } (없으면 null) */
+const logScriptColumn = () => sql`
+  (select json_build_object('name', s.name, 'entries', jsonb_array_length(s.data->'entries')) from log_scripts s where s.log_id = l.id)`;
+
 const logCategoryColumn = () => sql`
   (select json_build_object('id', c.id, 'name', c.name) from log_categories c where c.id = l.category_id)`;
 
@@ -116,9 +120,11 @@ export async function listLogs(spaceId: number, categoryId?: number): Promise<Lo
       last_post_at: Date | null;
       category: LogCategory | null;
       secret: boolean;
+      script: LogScriptRef | null;
     }[]
   >`
     select l.id, l.title, l.secret, to_char(l.log_date, 'YYYY-MM-DD') as log_date,
+      ${logScriptColumn()} as script,
       (select count(*)::int from posts p where p.log_id = l.id and p.deleted_at is null) as post_count,
       (select max(p.created_at) from posts p where p.log_id = l.id and p.deleted_at is null) as last_post_at,
       ${logCategoryColumn()} as category
@@ -134,6 +140,7 @@ export async function listLogs(spaceId: number, categoryId?: number): Promise<Lo
     lastPostAt: r.last_post_at?.toISOString() ?? null,
     category: r.category,
     secret: r.secret,
+    script: r.script,
   }));
 }
 
@@ -158,6 +165,8 @@ export type LogDetail = {
   /** 바로 앞 / 바로 뒤에 이어지는 로그 */
   prev: GalleryLogRef | null;
   next: GalleryLogRef | null;
+  /** 올려 둔 스크립트 (없으면 null) */
+  script: LogScriptRef | null;
 };
 
 export async function getLog(id: number): Promise<LogDetail | null> {
@@ -173,10 +182,11 @@ export async function getLog(id: number): Promise<LogDetail | null> {
       category: LogCategory | null;
       prev: GalleryLogRef | null;
       next: GalleryLogRef | null;
+      script: LogScriptRef | null;
     }[]
   >`
     select l.id, l.space_id, l.title, to_char(l.log_date, 'YYYY-MM-DD') as log_date, l.created_by, l.secret, l.mode,
-      ${logCategoryColumn()} as category,
+      ${logCategoryColumn()} as category, ${logScriptColumn()} as script,
       (select json_build_object('id', p.id, 'title', p.title, 'logDate', to_char(p.log_date, 'YYYY-MM-DD'), 'secret', p.secret)
         from logs p where p.id = l.prev_log_id) as prev,
       (select json_build_object('id', n.id, 'title', n.title, 'logDate', to_char(n.log_date, 'YYYY-MM-DD'), 'secret', n.secret)
@@ -203,6 +213,7 @@ export async function getLog(id: number): Promise<LogDetail | null> {
     category: log.category,
     prev: log.prev,
     next: log.next,
+    script: log.script,
   };
 }
 
@@ -223,6 +234,7 @@ type PostRow = {
   character_has_avatar: boolean | null;
   character_updated_at: Date | null;
   dice: DiceResult | null;
+  script: PostScript | null;
   bookmark: Bookmark | null;
   standing_image_id: number | null;
   avatar_image_id: number | null;
@@ -262,6 +274,7 @@ function toPost(r: PostRow): Post {
           }
         : null,
     dice: r.deleted_at ? null : r.dice,
+    script: r.deleted_at ? null : r.script,
     bookmark: r.deleted_at || !r.bookmark ? null : toBookmark(r.bookmark),
     standingImageId: r.deleted_at ? null : r.standing_image_id,
     avatarImageId: r.deleted_at ? null : r.avatar_image_id,
@@ -274,7 +287,7 @@ function toPost(r: PostRow): Post {
 const postColumns = () => sql`
   p.standing_image_id, p.avatar_image_id, p.page_id, p.links,
   (select ci.crop_x from character_images ci where ci.id = p.standing_image_id) as standing_crop_x,
-  p.id, p.log_id, p.kind, p.body, p.rev, p.author_id, p.created_at, p.edited_at, p.deleted_at, p.dice,
+  p.id, p.log_id, p.kind, p.body, p.rev, p.author_id, p.created_at, p.edited_at, p.deleted_at, p.dice, p.script,
   c.id as character_id, coalesce(c.short_name, c.name) as character_name,
   c.avatar is not null as character_has_avatar, c.updated_at as character_updated_at,
   (

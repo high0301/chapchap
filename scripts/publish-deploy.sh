@@ -8,6 +8,8 @@
 #   "v0.1.0", "v0.1.1" … 처럼 올린 버전만 이어지고, 이미 받아 간 사람도 그대로 업데이트할 수 있다 (강제 푸시 없음).
 # - 파일이 바뀌지 않았으면 아무것도 올리지 않는다.
 # 작성자는 high0301 계정(high0301@gmail.com)으로 둔다. .github·docs 폴더와 .gitignore 는 올리지 않는다 (토큰에 Contents 권한만 있으면 된다).
+# docs 중 로그 스크립트 JSON 작성 가이드(docs/scripts/README.md)만 사용자용이라 올린다.
+# script-builder 폴더(스크립트 만들기 페이지)는 따로 서비스하는 것이라 올리지 않는다.
 set -euo pipefail
 
 url="$1"
@@ -22,11 +24,16 @@ export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
 # .github 폴더(원본 레포용 워크플로)는 빼고 올린다. 배포용 레포에선 쓰지 않고,
 # 워크플로 파일을 푸시하려면 토큰에 Workflows 권한까지 줘야 해서다.
 # docs 폴더(관리자용 문서)도 뺀다. master 를 머지하면 master 가 추적하는 docs 가 따라 들어올 수 있어서다.
+# 그중 로그 스크립트 JSON 작성 가이드만 사용자에게 필요해서 다시 넣는다 (같은 폴더의 예제 등은 빼 둔다).
+# script-builder 폴더도 뺀다. 스크립트 만들기 페이지는 따로 서비스한다.
 # .gitignore 도 뺀다. 원본 레포 운영용 주석(문서·IDE 설정을 왜 빼는지 등)이 담겨 있어서다.
 index="$(mktemp)"
 trap 'rm -f "$index"' EXIT
 GIT_INDEX_FILE="$index" git read-tree HEAD
-GIT_INDEX_FILE="$index" git rm -r -q --cached --ignore-unmatch .github docs .gitignore
+GIT_INDEX_FILE="$index" git rm -r -q --cached --ignore-unmatch .github docs script-builder .gitignore
+if guide="$(git rev-parse -q --verify "HEAD:docs/scripts/README.md")"; then
+  GIT_INDEX_FILE="$index" git update-index --add --cacheinfo "100644,$guide,docs/scripts/README.md"
+fi
 tree="$(GIT_INDEX_FILE="$index" git write-tree)"
 version="$(node -p "require('./package.json').version")"
 message="v${version}"

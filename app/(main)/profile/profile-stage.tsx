@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { animate } from "animejs";
 import { ChevronDown, ChevronUp, Expand, Move, Pencil, Plus } from "lucide-react";
@@ -12,6 +12,8 @@ import { EmojiText } from "@/app/components/emoji-text";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useReadOnly } from "@/app/components/read-only";
+import type { BgmTrack } from "@/lib/bgm-shared";
+import { PageBgm } from "../page-bgm";
 
 type Side = "l" | "r";
 type Pair = [number | null, number | null];
@@ -25,9 +27,11 @@ type Props = {
   initial: Pair;
   /** 저장돼 있는 조합 (모두 같이 봄). 아무도 고른 적 없으면 null */
   saved: Pair | null;
+  /** 캐릭터별 BGM */
+  bgm: Record<number, BgmTrack[]>;
 };
 
-export function ProfileStage({ spaceId, profiles, meId, initial, saved }: Props) {
+export function ProfileStage({ spaceId, profiles, meId, initial, saved, bgm }: Props) {
   const [pair, setPair] = useState<Pair>(initial);
   // 방문자는 이 화면에서만 조합을 바꿔 보고, 모두가 같이 보는 조합에는 저장하지 않는다.
   const readOnly = useReadOnly();
@@ -67,8 +71,15 @@ export function ProfileStage({ spaceId, profiles, meId, initial, saved }: Props)
   const set = (side: Side) => (id: number | null) =>
     setPair(([l, r]) => (side === "l" ? [id, r] : [l, id]));
 
+  // 왼쪽 캐릭터 곡 다음에 오른쪽 캐릭터 곡을 이어서 튼다
+  const bgmTracks = useMemo(
+    () => (pair[0] === pair[1] ? [pair[0]] : pair).flatMap((id) => (id === null ? [] : (bgm[id] ?? []))),
+    [pair, bgm],
+  );
+
   return (
     <div className="grid min-h-0 flex-1 grid-cols-2">
+      <PageBgm id="profile" label="Character BGM" tracks={bgmTracks} />
       <Slot
         side="l"
         character={byId(pair[0])}
