@@ -45,13 +45,14 @@ export function LogGrid({ logs }: { logs: LogCard[] }) {
                 {log.secret && <LockMark className="mr-1.5 text-muted" />}
                 {log.title ?? <span className="font-normal text-muted">무제</span>}
               </p>
-              <div className="mt-auto flex items-center justify-between gap-2 text-[11px] text-muted tabular-nums">
+              {/* relative: 스크립트 말풍선(placement="card")이 이 줄 폭에 맞춰 뜬다 */}
+              <div className="relative mt-auto flex items-center justify-between gap-2 text-[11px] text-muted tabular-nums">
                 <span className="flex items-center gap-2">
                   <span className="flex items-center gap-1">
                     <MessageSquareText aria-hidden className="size-3.5" />
                     {log.postCount}
                   </span>
-                  {log.script && <ScriptMark script={log.script} className="text-ink-soft" />}
+                  {log.script && <ScriptMark script={log.script} placement="card" className="text-ink-soft" />}
                 </span>
                 {log.lastPostAt && (
                   <span className="flex items-center gap-1" title="마지막 글">
