@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState, useState, useSyncExternalStore, useTransition } from "react";
+import { Fragment, startTransition, useActionState, useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
 import { Spinner } from "@/app/components/spinner";
 import { Button, ButtonLink } from "@/app/components/button";
@@ -127,8 +127,8 @@ function UploadForm({ spaceId }: { spaceId: number }) {
         e.preventDefault();
         const data = new FormData(e.currentTarget);
         // 너무 큰 파일은 서버 액션 요청 크기 제한에 먼저 걸려 액션이 통째로 실패하므로, 보내기 전에 막는다.
-        const file = data.get("file");
-        if (file instanceof File && file.size > DOCUMENT_MAX_BYTES) {
+        const size = data.getAll("file").concat(data.getAll("css")).reduce((n, f) => n + (f instanceof File ? f.size : 0), 0);
+        if (size > DOCUMENT_MAX_BYTES) {
           setSizeError(`파일은 ${DOCUMENT_MAX_BYTES / 1024 / 1024}MB 이하만 올릴 수 있습니다.`);
           return;
         }
@@ -137,8 +137,11 @@ function UploadForm({ spaceId }: { spaceId: number }) {
       }}
       className="flex flex-wrap items-end gap-6 box-soft p-5"
     >
-      <UploadFields key={state.ok} pending={pending} />
-      <SecretFields key={state.ok} className="w-full" />
+      {/* 두 칸을 함께 새로 그린다. 각각 같은 key 를 주면 형제끼리 key 가 겹친다 */}
+      <Fragment key={state.ok}>
+        <UploadFields pending={pending} />
+        <SecretFields className="w-full" />
+      </Fragment>
       <div className="flex items-center gap-3">
         <FormError>{sizeError ?? state.error}</FormError>
         <Button type="submit" variant="solid" disabled={pending} aria-busy={pending}>
@@ -152,49 +155,110 @@ function UploadForm({ spaceId }: { spaceId: number }) {
 
 function UploadFields({ pending }: { pending: boolean }) {
   const [fileName, setFileName] = useState<string | null>(null);
+  // HTML 을 고르면 그 HTML 에 입힐 CSS 파일도 고를 수 있다 (없어도 된다)
+  const html = !!fileName && /\.html?$/i.test(fileName);
   return (
     <>
-      <label
-        className={cx(
-          "relative flex h-19 w-40 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-wash/70 px-3 text-center transition-colors hover:bg-wash",
-          pending && "pointer-events-none",
-        )}
-      >
-        <span className={`line-clamp-2 text-xs break-all ${fileName ? "text-ink" : "text-muted"}`}>{fileName ?? "+ PDF · txt"}</span>
-        {pending && (
-          <span className="absolute inset-0 flex items-center justify-center bg-paper/70">
-            <Spinner className="size-5" />
-          </span>
-        )}
-        <input
-          type="file"
-          name="file"
-          required
-          accept="application/pdf,.pdf,text/plain,.txt"
-          className="sr-only"
-          onChange={(e) => setFileName(e.target.files?.[0]?.name ?? null)}
-        />
-      </label>
+      <FilePick
+        name="file"
+        required
+        accept="application/pdf,.pdf,text/plain,.txt,text/html,.html,.htm"
+        placeholder="+ PDF · txt · HTML"
+        pending={pending}
+        onPick={setFileName}
+      />
+      {html && <FilePick name="css" accept="text/css,.css" placeholder="+ CSS (선택)" pending={pending} />}
       <label className="block min-w-[16rem] flex-1">
         <FieldLabel>제목</FieldLabel>
         <input name="title" maxLength={DOCUMENT_TITLE_MAX} placeholder="비우면 파일 이름" className="field mt-2" />
-        <FieldHint>PDF · txt · {DOCUMENT_MAX_BYTES / 1024 / 1024}MB</FieldHint>
+        <FieldHint>
+          {html
+            ? "CSS 는 HTML 안에 넣어 한 파일로 저장합니다. 스크립트는 돌지 않습니다."
+            : `PDF · txt · HTML · ${DOCUMENT_MAX_BYTES / 1024 / 1024}MB`}
+        </FieldHint>
       </label>
     </>
+  );
+}
+
+/** 눌러서 파일을 고르는 칸. 고른 파일 이름을 보여 준다. */
+function FilePick({
+  name,
+  accept,
+  placeholder,
+  required,
+  pending,
+  onPick,
+}: {
+  name: string;
+  accept: string;
+  placeholder: string;
+  required?: boolean;
+  pending: boolean;
+  onPick?: (name: string | null) => void;
+}) {
+  const [fileName, setFileName] = useState<string | null>(null);
+  return (
+    <label
+      className={cx(
+        "relative flex h-19 w-40 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-wash/70 px-3 text-center transition-colors hover:bg-wash",
+        pending && "pointer-events-none",
+      )}
+    >
+      <span className={`line-clamp-2 text-xs break-all ${fileName ? "text-ink" : "text-muted"}`}>{fileName ?? placeholder}</span>
+      {pending && (
+        <span className="absolute inset-0 flex items-center justify-center bg-paper/70">
+          <Spinner className="size-5" />
+        </span>
+      )}
+      <input
+        type="file"
+        name={name}
+        required={required}
+        accept={accept}
+        className="sr-only"
+        onChange={(e) => {
+          const picked = e.target.files?.[0]?.name ?? null;
+          setFileName(picked);
+          onPick?.(picked);
+        }}
+      />
+    </label>
   );
 }
 
 function WriteForm({ spaceId }: { spaceId: number }) {
   const [state, action, pending] = useActionState<DocumentFormState, FormData>(writeDocument.bind(null, spaceId), {});
   const [body, setBody] = useState("");
+  // 글(txt)로 올릴지, 적은 코드를 그대로 그리는 HTML 로 올릴지
+  const [format, setFormat] = useState<"txt" | "html">("txt");
   return (
     <form action={action} className="box-soft p-5">
       <label className="block">
         <FieldLabel>제목</FieldLabel>
         <input name="title" required maxLength={DOCUMENT_TITLE_MAX} className="field mt-2" />
       </label>
-      <label className="mt-6 block">
-        <FieldLabel>내용</FieldLabel>
+      <div className="mt-6">
+        <div className="flex items-center gap-3">
+          <FieldLabel>내용</FieldLabel>
+          <input type="hidden" name="format" value={format} />
+          <div className="flex items-center gap-1 text-xs">
+            {(["txt", "html"] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                aria-pressed={format === f}
+                onClick={() => setFormat(f)}
+                className={cx(
+                  "rounded-full px-3 py-1 transition-colors",
+                  format === f ? "bg-wash text-ink" : "text-muted hover:bg-wash/60 hover:text-ink",
+                )}
+              >
+                {f === "txt" ? "글" : "HTML 코드"}
+              </button>
+            ))}
+          </div>
+        </div>
         <AutoTextarea
           name="body"
           required
@@ -202,9 +266,18 @@ function WriteForm({ spaceId }: { spaceId: number }) {
           onChange={setBody}
           rows={10}
           maxHeight="70vh"
-          className="mt-2 w-full rounded-lg bg-wash/40 p-3 text-sm leading-7 focus:ring-2 focus:ring-ring/30"
+          aria-label="내용"
+          spellCheck={format === "txt"}
+          placeholder={format === "html" ? "<style>…</style>\n<div>…</div>" : undefined}
+          className={cx(
+            "mt-2 w-full rounded-lg bg-wash/40 p-3 text-sm leading-7 focus:ring-2 focus:ring-ring/30",
+            format === "html" && "font-mono text-xs leading-6",
+          )}
         />
-      </label>
+        {format === "html" && (
+          <FieldHint>적은 코드를 화면에 그대로 그립니다. &lt;style&gt;·인라인 style 은 먹고, 스크립트는 돌지 않습니다.</FieldHint>
+        )}
+      </div>
       <SecretFields className="mt-6" />
       <div className="mt-4 flex items-center justify-end gap-3">
         <FormError>{state.error}</FormError>

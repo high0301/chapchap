@@ -5,6 +5,7 @@ import { ReactionBar } from "@/app/components/reaction-bar";
 import { useReadOnly } from "@/app/components/read-only";
 import { cn } from "@/lib/utils";
 import type { DocumentAnnotations } from "@/lib/types";
+import { HtmlFrame } from "./html-frame";
 import { anchorSelector, annotationRequest, EyeGlyph, MemoGlyph, MemoPopover, Pin, type Draft, type MemoTarget } from "./pdf-annotations";
 
 const noopSubscribe = () => () => {};
@@ -13,22 +14,26 @@ const noopSubscribe = () => () => {};
  * txt 문서 보기. 줄마다 메모 핀을 붙일 수 있다 (게시판 대화의 메모와 같은 방식).
  * PDF 메모와 같은 표·API 를 쓰고, page 칸에 줄 번호(1부터)를 넣는다.
  * 핀 자리는 줄 번호 + 그 줄 상자 안의 비율이라, 화면 폭이 바뀌어도 같은 줄 옆에 남는다.
+ * HTML 문서(html)는 그린 HTML 전체를 1번 줄 하나로 보고, 그 상자 안의 비율 자리에 핀을 붙인다.
  */
 export function TextPages({
   text,
+  html = false,
   documentId,
   meId,
   initial,
   openMemoId,
 }: {
   text: string;
+  /** text 가 HTML 이면 iframe 에 그린다 */
+  html?: boolean;
   documentId: number;
   meId: number;
   initial: DocumentAnnotations;
   /** 처음부터 열어 둘 메모 (알림을 눌러 들어온 경우) */
   openMemoId: number | null;
 }) {
-  const lines = useMemo(() => text.split(/\r?\n/), [text]);
+  const lines = useMemo(() => (html ? [text] : text.split(/\r?\n/)), [text, html]);
   const [annotations, setAnnotations] = useState(initial);
   const [placing, setPlacing] = useState(false);
   const [hidden, setHidden] = useState(false);
@@ -131,7 +136,9 @@ export function TextPages({
           const draftHere = !hidden && draft?.page === n;
           return (
             <div key={i} data-text-line={n} className="relative min-h-7">
-              {line}
+              {html ? <HtmlFrame html={line} /> : line}
+              {/* HTML 은 iframe 이 누르기를 가져가므로, 메모 달기 중엔 위를 덮어 자리를 받는다 */}
+              {html && placing && !hidden && <div className="absolute inset-0 z-[3]" />}
               {(here.length > 0 || draftHere) && (
                 <div className="pointer-events-none absolute inset-0 z-[4]">
                   {here.map((m) => (
@@ -163,7 +170,7 @@ export function TextPages({
           target={target}
           memo={activeMemo}
           number={activeMemo ? numberOf(activeMemo.id) : null}
-          location={`${draft?.page ?? activeMemo?.page}번째 줄`}
+          location={html ? "본문" : `${draft?.page ?? activeMemo?.page}번째 줄`}
           meId={meId}
           busy={busy}
           onClose={close}

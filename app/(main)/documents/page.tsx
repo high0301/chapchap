@@ -14,7 +14,7 @@ export default function DocumentsPage({ searchParams }: PageProps<"/documents">)
   return (
     <PageShell
       title={<SpaceTitle kind="documents" searchParams={searchParams} />}
-      description="PDF·txt 를 올려 두고 내용을 확인할 수 있습니다."
+      description="PDF·txt·HTML 을 올려 두고 내용을 확인할 수 있습니다."
     >
       <Suspense fallback={<BoardSkeleton />}>
         <Board searchParams={searchParams} />

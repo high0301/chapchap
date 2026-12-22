@@ -8,6 +8,7 @@ import {
   isReactionKey,
   type DocumentAnnotations,
   type DocumentBookmark,
+  type DocumentKind,
   type DocumentMemo,
   type DocumentMemoComment,
   type Reacted,
@@ -119,8 +120,8 @@ export async function deleteMemo(userId: number, documentId: number, memoId: num
  */
 export async function addComment(userId: number, documentId: number, memoId: number, input: Record<string, unknown>) {
   const body = validateMemoBody(input.body);
-  const [memo] = await sql<{ page: number; title: string; isPdf: boolean }[]>`
-    select m.page, d.title, substring(d.file from 1 for 5) = '%PDF-'::bytea as "isPdf" from document_memos m join documents d on d.id = m.document_id
+  const [memo] = await sql<{ page: number; title: string; kind: DocumentKind }[]>`
+    select m.page, d.title, d.kind from document_memos m join documents d on d.id = m.document_id
     where m.id = ${memoId} and m.document_id = ${documentId}`;
   if (!memo) throw new HttpError(404, "메모를 찾을 수 없습니다.");
   const [row] = await sql<{ id: number }[]>`
@@ -131,7 +132,7 @@ export async function addComment(userId: number, documentId: number, memoId: num
       documentId,
       memoId,
       commentId: row.id,
-      place: memo.isPdf ? `${memo.page}쪽` : `${memo.page}번째 줄`,
+      place: memo.kind === "pdf" ? `${memo.page}쪽` : memo.kind === "txt" ? `${memo.page}번째 줄` : "본문",
       title: memo.title,
       body,
     });

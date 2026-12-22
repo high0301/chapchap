@@ -65,7 +65,7 @@ export async function notifyNewPost(post: Post, logTitle: string | null) {
 }
 
 /**
- * 문서(PDF·txt) 메모에 댓글이 달렸을 때. 메모를 단 사람과 그 메모에 먼저 댓글을 단 사람에게 보낸다(댓글 단 본인은 빼고).
+ * 문서(PDF·txt·HTML) 메모에 댓글이 달렸을 때. 메모를 단 사람과 그 메모에 먼저 댓글을 단 사람에게 보낸다(댓글 단 본인은 빼고).
  * 알림을 누르면 그 문서를 열고 메모 말풍선을 띄운다.
  */
 export async function notifyMemoComment(c: {

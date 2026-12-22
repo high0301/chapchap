@@ -562,10 +562,10 @@ export async function listGalleryTags(spaceId: number): Promise<GalleryTag[]> {
 
 // 모듈을 읽을 때 sql`` 을 부르면 그 자리에서 DB 연결을 만들어, DATABASE_URL 이 없는 빌드가 실패한다. 쿼리할 때 만든다.
 const documentColumns = () => sql`
-  d.id, d.space_id as "spaceId", d.title, d.secret, d.secret_password is not null as "hasPassword", case when substring(d.file from 1 for 5) = '%PDF-'::bytea then 'pdf' else 'txt' end as kind, d.size, d.uploaded_by as "uploaderId", u.display_name as "uploaderName",
+  d.id, d.space_id as "spaceId", d.title, d.secret, d.secret_password is not null as "hasPassword", d.kind, d.size, d.uploaded_by as "uploaderId", u.display_name as "uploaderName",
   to_char(d.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as "createdAt"`;
 
-/** 한 문서 게시판(spaceId)에 올린 PDF·txt 목록 (파일 내용은 빼고). 최근에 올린 순. */
+/** 한 문서 게시판(spaceId)에 올린 PDF·txt·HTML 목록 (파일 내용은 빼고). 최근에 올린 순. */
 export async function listDocuments(spaceId: number): Promise<DocumentItem[]> {
   return sql<DocumentItem[]>`
     select ${documentColumns()} from documents d left join users u on u.id = d.uploaded_by
@@ -579,7 +579,7 @@ export async function getDocument(id: number): Promise<DocumentItem | null> {
   return row ?? null;
 }
 
-/** txt 문서의 내용. 올릴 때 UTF-8 로 바꿔 저장한다 (documents/actions.ts). */
+/** txt·HTML 문서의 내용. 올릴 때 UTF-8 로 바꿔 저장한다 (documents/actions.ts). */
 export async function getDocumentText(id: number): Promise<string | null> {
   const [row] = await sql<{ text: string }[]>`select convert_from(file, 'UTF8') as text from documents where id = ${id}`;
   return row?.text ?? null;

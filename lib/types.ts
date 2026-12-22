@@ -270,7 +270,7 @@ export function documentFileUrl(id: number) {
   return `/api/documents/${id}`;
 }
 
-export type DocumentKind = "pdf" | "txt";
+export type DocumentKind = "pdf" | "txt" | "html";
 
 export type DocumentItem = {
   id: number;

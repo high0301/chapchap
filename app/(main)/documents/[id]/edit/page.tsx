@@ -29,9 +29,9 @@ async function Form({ params }: { params: Promise<{ id: string }> }) {
   const doc = await getDocument(parseIdParam((await params).id));
   if (!doc) notFound();
   if (doc.uploaderId !== user.id) return <EmptyState>올린 사람만 고칠 수 있습니다.</EmptyState>;
-  // txt 문서(글쓰기로 올린 글 포함)는 내용도 고친다
+  // txt·HTML 문서(글쓰기로 올린 글 포함)는 내용도 고친다
   const [body, logOptions, linked, secret] = await Promise.all([
-    doc.kind === "txt" ? getDocumentText(doc.id).then((t) => t ?? "") : null,
+    doc.kind !== "pdf" ? getDocumentText(doc.id).then((t) => t ?? "") : null,
     logPickerOptions(),
     listLinkedLogs("document", doc.id),
     secretPostsEnabled(),

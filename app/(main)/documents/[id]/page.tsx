@@ -78,6 +78,7 @@ async function Viewer({
         ) : (
           <TextPages
             text={(await getDocumentText(doc.id)) ?? ""}
+            html={doc.kind === "html"}
             documentId={doc.id}
             meId={viewer.actorId}
             initial={await listAnnotations(doc.id)}

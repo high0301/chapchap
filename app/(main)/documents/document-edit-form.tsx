@@ -10,7 +10,7 @@ import { DOCUMENT_TITLE_MAX, type DocumentItem, type GalleryLogRef } from "@/lib
 import { LogPicker } from "../gallery/log-picker";
 import { updateDocument, type DocumentFormState } from "./actions";
 
-/** 문서 수정: 제목·비밀글·이은 로그, txt 문서면 내용(body 가 있을 때)도 */
+/** 문서 수정: 제목·비밀글·이은 로그, txt·HTML 문서면 내용(body 가 있을 때)도 */
 export function DocumentEditForm({
   doc,
   body: initialBody,
@@ -26,6 +26,7 @@ export function DocumentEditForm({
   const [state, action, pending] = useActionState<DocumentFormState, FormData>(updateDocument.bind(null, doc.id), {});
   const [body, setBody] = useState(initialBody ?? "");
   const [logIds, setLogIds] = useState(initialLogs);
+  const html = doc.kind === "html";
   return (
     <form action={action} className="max-w-3xl box-soft p-5">
       {/* 칸마다 id 를 둔다: 화면 위의 칸 이동 탭(form-sections.ts)이 찾아간다 */}
@@ -43,9 +44,14 @@ export function DocumentEditForm({
             onChange={setBody}
             rows={10}
             maxHeight="70vh"
-            className="mt-2 w-full rounded-lg bg-wash/40 p-3 text-sm leading-7 focus:ring-2 focus:ring-ring/30"
+            spellCheck={!html}
+            className={`mt-2 w-full rounded-lg bg-wash/40 p-3 text-sm leading-7 focus:ring-2 focus:ring-ring/30 ${html ? "font-mono text-xs leading-6" : ""}`}
           />
-          <FieldHint>메모는 줄 번호에 붙어 있어서, 줄을 넣거나 빼면 다른 줄 옆으로 옮겨 보일 수 있습니다.</FieldHint>
+          <FieldHint>
+            {html
+              ? "HTML 코드입니다. 메모는 그려진 화면 위 자리에 붙어 있어서, 내용을 바꾸면 다른 곳에 보일 수 있습니다."
+              : "메모는 줄 번호에 붙어 있어서, 줄을 넣거나 빼면 다른 줄 옆으로 옮겨 보일 수 있습니다."}
+          </FieldHint>
         </label>
       )}
       <div id="document-logs" className="mt-6 scroll-mt-16">
