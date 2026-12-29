@@ -98,10 +98,11 @@ export async function addMemo(userId: number, documentId: number, input: Record<
 /** 내용을 고치거나 자리를 옮긴다. 적은 사람만 */
 export async function updateMemo(userId: number, documentId: number, memoId: number, input: Record<string, unknown>) {
   const body = input.body === undefined ? null : validateMemoBody(input.body);
+  const page = input.page === undefined ? null : validatePage(input.page);
   const x = input.x === undefined ? null : validateRatio(input.x);
   const y = input.y === undefined ? null : validateRatio(input.y);
   const r = await sql`
-    update document_memos set body = coalesce(${body}, body), x = coalesce(${x}, x), y = coalesce(${y}, y),
+    update document_memos set body = coalesce(${body}, body), page = coalesce(${page}, page), x = coalesce(${x}, x), y = coalesce(${y}, y),
       -- 자리만 옮긴 건 "고침" 으로 치지 않는다 (오른쪽의 body 는 고치기 전 값)
       updated_at = case when ${body}::text is not null and ${body}::text <> body then now() else updated_at end
     where id = ${memoId} and document_id = ${documentId} and author_id = ${userId}`;

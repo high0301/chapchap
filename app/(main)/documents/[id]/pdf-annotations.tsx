@@ -159,6 +159,7 @@ export function Pin({
   y,
   label,
   active,
+  freeY = false,
   onOpen,
   onDrop,
 }: {
@@ -167,6 +168,8 @@ export function Pin({
   y: number;
   label: string;
   active: boolean;
+  /** 세로로는 상자 밖까지 끌 수 있다. 이때 onDrop 의 y 는 0~1 을 벗어난다 (txt 문서에서 다른 줄로 옮기기) */
+  freeY?: boolean;
   /** 저장된 메모 핀을 눌렀을 때 */
   onOpen?: () => void;
   onDrop?: (x: number, y: number) => void;
@@ -209,10 +212,8 @@ export function Pin({
         if (!s.moved && Math.hypot(e.clientX - s.px, e.clientY - s.py) < DRAG_THRESHOLD) return;
         s.moved = true;
         const box = e.currentTarget.parentElement!.getBoundingClientRect();
-        setDragPos({
-          x: clamp01((e.clientX - s.dx - box.left) / box.width),
-          y: clamp01((e.clientY - s.dy - box.top) / box.height),
-        });
+        const y = (e.clientY - s.dy - box.top) / box.height;
+        setDragPos({ x: clamp01((e.clientX - s.dx - box.left) / box.width), y: freeY ? y : clamp01(y) });
       }}
       onPointerUp={() => {
         if (start.current?.moved && dragPos) {

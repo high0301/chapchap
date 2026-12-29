@@ -11,7 +11,7 @@ async function idsFrom(ctx: Ctx) {
   return { id, memoId };
 }
 
-// 내용 고치기·자리 옮기기 { body?, x?, y? } (적은 사람만)
+// 내용 고치기·자리 옮기기 { body?, page?, x?, y? } (적은 사람만)
 export const PATCH = route<Ctx>(async (req, user, ctx) => {
   const { id, memoId } = await idsFrom(ctx);
   return json(await updateMemo(user.id, id, memoId, await readJson(req)));

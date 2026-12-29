@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ReactionBar } from "@/app/components/reaction-bar";
 import { useReadOnly } from "@/app/components/read-only";
 import { cn } from "@/lib/utils";
@@ -50,6 +50,7 @@ export function TextPages({
     () => true,
     () => false,
   );
+  const textBox = useRef<HTMLDivElement>(null);
   const api = `/api/documents/${documentId}`;
   const { memos } = annotations;
 
@@ -79,6 +80,24 @@ export function TextPages({
     setBusy(false);
     if (data) setAnnotations({ bookmarks: data.bookmarks, memos: data.memos });
     return data;
+  }
+
+  /** 끌어 놓은 자리(page 줄 상자 기준 비율, 세로는 0~1 밖일 수 있다)를 실제로 놓인 줄 기준으로 바꾼다. */
+  function dropSpot(page: number, x: number, y: number) {
+    const rows = [...(textBox.current?.querySelectorAll<HTMLElement>("[data-text-line]") ?? [])];
+    const from = rows[page - 1].getBoundingClientRect();
+    const top = from.top + y * from.height;
+    // 첫 줄 위에 놓으면 첫 줄, 마지막 줄 아래에 놓으면 마지막 줄
+    const row = rows.find((el) => el.getBoundingClientRect().bottom > top) ?? rows[rows.length - 1];
+    const r = row.getBoundingClientRect();
+    return { page: Number(row.dataset.textLine), x, y: Math.min(1, Math.max(0, (top - r.top) / r.height)) };
+  }
+
+  async function moveMemo(id: number, spot: { page: number; x: number; y: number }) {
+    // 저장을 기다리는 동안 핀이 원래 줄로 튀지 않게 먼저 옮겨 두고, 실패하면 되돌린다.
+    const before = annotations;
+    setAnnotations({ ...before, memos: memos.map((m) => (m.id === id ? { ...m, ...spot } : m)) });
+    if (!(await run(`${api}/memos/${id}`, "PATCH", spot))) setAnnotations(before);
   }
 
   const close = () => {
@@ -116,6 +135,7 @@ export function TextPages({
       </div>
 
       <div
+        ref={textBox}
         className={cn("text-sm leading-7 break-words whitespace-pre-wrap", placing && !hidden && "cursor-crosshair")}
         onClick={(e) => {
           if (!placing || hidden) return;
@@ -150,14 +170,15 @@ export function TextPages({
                       y={m.y}
                       label={String(numberOf(m.id))}
                       active={active === m.id}
+                      freeY={!html}
                       onOpen={() => {
                         setDraft(null);
                         setActive(active === m.id ? null : m.id);
                       }}
-                      onDrop={m.authorId === meId ? (x, y) => void run(`${api}/memos/${m.id}`, "PATCH", { x, y }) : undefined}
+                      onDrop={m.authorId === meId ? (x, y) => void moveMemo(m.id, dropSpot(n, x, y)) : undefined}
                     />
                   ))}
-                  {draftHere && <Pin target="draft" x={draft.x} y={draft.y} label="+" active onDrop={(x, y) => setDraft({ ...draft, x, y })} />}
+                  {draftHere && <Pin target="draft" x={draft.x} y={draft.y} label="+" active freeY={!html} onDrop={(x, y) => setDraft(dropSpot(n, x, y))} />}
                 </div>
               )}
             </div>
