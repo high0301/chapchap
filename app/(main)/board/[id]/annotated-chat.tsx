@@ -147,7 +147,8 @@ export function AnnotatedChat({
 
   return (
     <section className="py-6">
-      <div className="mb-6 flex items-center gap-1 text-[11px] text-muted">
+      {/* 내려가도 위에 붙어 있는 도구 줄 (자리 계산은 documents 의 pdf-pages Toolbar 와 같다). BGM 플레이어가 가리는 폭만큼 비켜 선다. 발췌 음영이 좌우로 나오는 만큼 넓혀 가린다 */}
+      <div className="sticky -top-8 z-10 -mx-3 -mt-2 mb-4 flex flex-wrap items-center gap-1 bg-paper py-2 pr-[max(0.75rem,calc(var(--bgm-reserve,0px)-0.5rem))] pl-3 text-[11px] text-muted md:-top-14">
         {!readOnly && (
           <ToolButton
             on={placing}

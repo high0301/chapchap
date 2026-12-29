@@ -88,7 +88,8 @@ export function TextPages({
 
   return (
     <section>
-      <div className="mb-6 flex items-center gap-1 text-[11px] text-muted">
+      {/* 내려가도 위에 붙어 있는 도구 줄 (자리 계산은 pdf-pages 의 Toolbar 와 같다). BGM 플레이어가 가리는 폭만큼 비켜 선다 */}
+      <div className="sticky -top-8 z-10 -mt-2 mb-4 flex flex-wrap items-center gap-1 bg-paper py-2 pr-[max(0px,calc(var(--bgm-reserve,0px)-1.25rem))] text-[11px] text-muted md:-top-14">
         {!readOnly && (
           <ToolButton
             on={placing}
