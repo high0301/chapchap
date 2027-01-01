@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -49,6 +50,7 @@ async function Viewer({
   const doc = await getDocument(id);
   if (!doc) notFound();
   const url = documentFileUrl(doc.id);
+  const text = doc.kind === "pdf" ? "" : ((await getDocumentText(doc.id)) ?? "");
   const logs = await linkedLogsFor(viewer, "document", doc.id);
   return (
     <PageShell
@@ -77,8 +79,9 @@ async function Viewer({
           <PdfViewer url={url} documentId={doc.id} meId={viewer.actorId} />
         ) : (
           <TextPages
-            text={(await getDocumentText(doc.id)) ?? ""}
-            html={doc.kind === "html"}
+            text={doc.kind === "html" ? "" : text}
+            // 내용을 고치면 주소가 바뀌어 iframe 이 새로 읽는다
+            htmlSrc={doc.kind === "html" ? `${url}?view=${createHash("sha256").update(text).digest("hex").slice(0, 12)}` : null}
             documentId={doc.id}
             meId={viewer.actorId}
             initial={await listAnnotations(doc.id)}

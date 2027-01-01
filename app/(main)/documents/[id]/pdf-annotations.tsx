@@ -149,6 +149,23 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const DRAG_THRESHOLD = 4;
 
 /**
+ * freeY 로 끌어 놓은 자리(from 상자 기준 세로 비율, 0~1 밖일 수 있다)를 실제로 놓인 줄과 그 안의 비율로 바꾼다.
+ * 줄 사이 빈틈이나 맨 위·맨 아래 바깥에 놓으면 가장 가까운 줄에 붙는다.
+ */
+export function dropOnRow(rows: Iterable<HTMLElement>, from: HTMLElement, y: number) {
+  const box = from.getBoundingClientRect();
+  const top = box.top + y * box.height;
+  const distance = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    return Math.max(r.top - top, top - r.bottom, 0);
+  };
+  let row = from;
+  for (const el of rows) if (distance(el) < distance(row)) row = el;
+  const r = row.getBoundingClientRect();
+  return { row, y: clamp01((top - r.top) / r.height) };
+}
+
+/**
  * 메모 핀. 부모 상자 안의 비율 자리(x, y)에 꽂힌다. (PDF 쪽, 아카이브 게시물에서 같이 쓴다)
  * onDrop 이 있으면(내 메모, 새로 찍은 자리) 끌어서 같은 상자 안의 다른 자리로 옮길 수 있다.
  * 끄는 동안은 핀만 따로 움직이고, 놓을 때 한 번 저장한다.
@@ -168,7 +185,7 @@ export function Pin({
   y: number;
   label: string;
   active: boolean;
-  /** 세로로는 상자 밖까지 끌 수 있다. 이때 onDrop 의 y 는 0~1 을 벗어난다 (txt 문서에서 다른 줄로 옮기기) */
+  /** 세로로는 상자 밖까지 끌 수 있다. 이때 onDrop 의 y 는 0~1 을 벗어난다 (다른 줄·말풍선으로 옮기기. dropOnRow 로 바꿔 쓴다) */
   freeY?: boolean;
   /** 저장된 메모 핀을 눌렀을 때 */
   onOpen?: () => void;

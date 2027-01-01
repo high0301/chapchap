@@ -1,13 +1,13 @@
 "use client";
 
-import { startTransition, useEffect, useState, useSyncExternalStore, useTransition } from "react";
+import { startTransition, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { ExcerptBar, ExcerptGlyph, ExcerptImageDialog, nextRange, rangeBounds, type ExcerptRange } from "@/app/components/excerpt-image";
 import { ReactionBar } from "@/app/components/reaction-bar";
 import { useReadOnly } from "@/app/components/read-only";
 import { cx } from "@/lib/cx";
 import type { ChatItem, ChatSpeaker } from "@/lib/chat-parse";
 import type { BoardMemo, BoardReactionTarget, ReactionKey } from "@/lib/types";
-import { anchorSelector, EyeGlyph, MemoGlyph, MemoPopover, Pin, type MemoTarget } from "../../documents/[id]/pdf-annotations";
+import { anchorSelector, dropOnRow, EyeGlyph, MemoGlyph, MemoPopover, Pin, type MemoTarget } from "../../documents/[id]/pdf-annotations";
 import {
   addBoardMemo,
   addBoardMemoComment,
@@ -57,6 +57,7 @@ export function AnnotatedChat({
     openMemoId !== null && initialMemos.some((m) => m.id === openMemoId) ? openMemoId : null,
   );
   const [busy, startBusy] = useTransition();
+  const chatBox = useRef<HTMLDivElement>(null);
   // 발췌: 범위를 고르는 중인지, 고른 범위, 이미지 창을 띄웠는지
   const [excerpting, setExcerpting] = useState(false);
   const [range, setRange] = useState<ExcerptRange | null>(null);
@@ -130,6 +131,20 @@ export function AnnotatedChat({
     if (next) startTransition(() => setMemos(next));
   }
 
+  /** index 번째 줄에 있던 핀을 끌어 놓은 자리 */
+  function dropSpot(index: number, x: number, y: number): Draft {
+    const rows = chatBox.current!.querySelectorAll<HTMLElement>("[data-chat-item]");
+    const spot = dropOnRow(rows, rows[index], y);
+    return { itemIndex: Number(spot.row.dataset.chatItem), x, y: spot.y };
+  }
+
+  async function moveMemo(id: number, spot: Draft) {
+    // 저장을 기다리는 동안 핀이 원래 줄로 튀지 않게 먼저 옮겨 두고, 실패하면 되돌린다.
+    const before = memos;
+    setMemos(before.map((m) => (m.id === id ? { ...m, ...spot } : m)));
+    if (!(await run(() => updateBoardMemo(postId, id, spot)))) setMemos(before);
+  }
+
   function close() {
     setDraft(null);
     setActive(null);
@@ -180,6 +195,7 @@ export function AnnotatedChat({
       </div>
 
       <div
+        ref={chatBox}
         className={cx((placing && !hidden) || excerpting ? "cursor-crosshair" : undefined, excerpting && "select-none")}
         onClick={(e) => {
           // 메모를 붙이거나 발췌 범위를 고르는 중에는 대화 속 링크를 열지 않는다
@@ -227,19 +243,16 @@ export function AnnotatedChat({
                           y={m.y}
                           label={String(numberOf(m.id))}
                           active={active === m.id}
+                          freeY
                           onOpen={() => {
                             setDraft(null);
                             setActive(active === m.id ? null : m.id);
                           }}
-                          onDrop={
-                            m.authorId === meId
-                              ? (x, y) => void run(() => updateBoardMemo(postId, m.id, { itemIndex: m.itemIndex, x, y }))
-                              : undefined
-                          }
+                          onDrop={m.authorId === meId ? (x, y) => void moveMemo(m.id, dropSpot(i, x, y)) : undefined}
                         />
                       ))}
                       {draftHere && (
-                        <Pin target="draft" x={draft.x} y={draft.y} label="+" active onDrop={(x, y) => setDraft({ ...draft, x, y })} />
+                        <Pin target="draft" x={draft.x} y={draft.y} label="+" active freeY onDrop={(x, y) => setDraft(dropSpot(i, x, y))} />
                       )}
                     </div>
                   );

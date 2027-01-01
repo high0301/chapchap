@@ -6,7 +6,7 @@ import { useReadOnly } from "@/app/components/read-only";
 import { cn } from "@/lib/utils";
 import type { DocumentAnnotations } from "@/lib/types";
 import { HtmlFrame } from "./html-frame";
-import { anchorSelector, annotationRequest, EyeGlyph, MemoGlyph, MemoPopover, Pin, type Draft, type MemoTarget } from "./pdf-annotations";
+import { anchorSelector, annotationRequest, dropOnRow, EyeGlyph, MemoGlyph, MemoPopover, Pin, type Draft, type MemoTarget } from "./pdf-annotations";
 
 const noopSubscribe = () => () => {};
 
@@ -18,22 +18,23 @@ const noopSubscribe = () => () => {};
  */
 export function TextPages({
   text,
-  html = false,
+  htmlSrc = null,
   documentId,
   meId,
   initial,
   openMemoId,
 }: {
   text: string;
-  /** text 가 HTML 이면 iframe 에 그린다 */
-  html?: boolean;
+  /** HTML 문서면 그 보기 주소. iframe 에 그리고 text 는 쓰지 않는다 */
+  htmlSrc?: string | null;
   documentId: number;
   meId: number;
   initial: DocumentAnnotations;
   /** 처음부터 열어 둘 메모 (알림을 눌러 들어온 경우) */
   openMemoId: number | null;
 }) {
-  const lines = useMemo(() => (html ? [text] : text.split(/\r?\n/)), [text, html]);
+  const html = htmlSrc !== null;
+  const lines = useMemo(() => (html ? [""] : text.split(/\r?\n/)), [text, html]);
   const [annotations, setAnnotations] = useState(initial);
   const [placing, setPlacing] = useState(false);
   const [hidden, setHidden] = useState(false);
@@ -82,15 +83,11 @@ export function TextPages({
     return data;
   }
 
-  /** 끌어 놓은 자리(page 줄 상자 기준 비율, 세로는 0~1 밖일 수 있다)를 실제로 놓인 줄 기준으로 바꾼다. */
+  /** page 줄에 있던 핀을 끌어 놓은 자리 */
   function dropSpot(page: number, x: number, y: number) {
-    const rows = [...(textBox.current?.querySelectorAll<HTMLElement>("[data-text-line]") ?? [])];
-    const from = rows[page - 1].getBoundingClientRect();
-    const top = from.top + y * from.height;
-    // 첫 줄 위에 놓으면 첫 줄, 마지막 줄 아래에 놓으면 마지막 줄
-    const row = rows.find((el) => el.getBoundingClientRect().bottom > top) ?? rows[rows.length - 1];
-    const r = row.getBoundingClientRect();
-    return { page: Number(row.dataset.textLine), x, y: Math.min(1, Math.max(0, (top - r.top) / r.height)) };
+    const rows = textBox.current!.querySelectorAll<HTMLElement>("[data-text-line]");
+    const spot = dropOnRow(rows, rows[page - 1], y);
+    return { page: Number(spot.row.dataset.textLine), x, y: spot.y };
   }
 
   async function moveMemo(id: number, spot: { page: number; x: number; y: number }) {
@@ -157,7 +154,7 @@ export function TextPages({
           const draftHere = !hidden && draft?.page === n;
           return (
             <div key={i} data-text-line={n} className="relative min-h-7">
-              {html ? <HtmlFrame html={line} /> : line}
+              {htmlSrc !== null ? <HtmlFrame src={htmlSrc} /> : line}
               {/* HTML 은 iframe 이 누르기를 가져가므로, 메모 달기 중엔 위를 덮어 자리를 받는다 */}
               {html && placing && !hidden && <div className="absolute inset-0 z-[3]" />}
               {(here.length > 0 || draftHere) && (

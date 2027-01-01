@@ -11,7 +11,8 @@ const csp = [
   `script-src 'self' 'unsafe-inline' https://www.youtube.com${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://i.ytimg.com",
-  "frame-src https://www.youtube-nocookie.com",
+  // 'self' 는 올린 HTML 문서를 그리는 iframe (/api/documents/[id]?view)
+  "frame-src 'self' https://www.youtube-nocookie.com",
   "font-src 'self'",
   "connect-src 'self'",
   "worker-src 'self'",
@@ -52,8 +53,9 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        // 메뉴 아이콘(SVG)은 아래 sandbox CSP 를 쓴다. 이 CSP 를 같이 걸면 이쪽이 이겨서, 주소로 바로 연 SVG 안의 스크립트가 돈다.
-        source: "/:path((?!menu-icon/).*)",
+        // 메뉴 아이콘(SVG)은 아래 sandbox CSP 를, 올린 문서 파일(/api/documents/숫자)은 라우트가 직접 거는 더 좁은 CSP 를 쓴다.
+        // 이 CSP 를 같이 걸면 이쪽이 이겨서, 주소로 바로 연 SVG·HTML 안의 스크립트가 돈다.
+        source: "/:path((?!menu-icon/|api/documents/\\d+/?$).*)",
         headers: [{ key: "Content-Security-Policy", value: csp }],
       },
       {
@@ -61,10 +63,16 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Content-Security-Policy", value: "default-src 'none'; style-src 'unsafe-inline'; sandbox" }],
       },
       {
+        // 문서 파일은 X-Frame-Options 도 라우트가 정한다 (HTML 보기는 앱 안의 iframe 에 그린다)
+        source: "/:path((?!api/documents/\\d+/?$).*)",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+        ],
+      },
+      {
         source: "/:path*",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "same-origin" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
           // HTML 메타 태그가 닿지 않는 이미지·API 응답까지 검색 색인에서 뺀다
