@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
+import { isListType, LIST_SPACE_KINDS, type ListType } from "@/lib/list-type";
 import { MENU_LABEL_MAX, MENU_TARGETS, type MenuTarget } from "@/lib/site-settings-shared";
 import { spaceItemCounts, type Space } from "@/lib/spaces";
 import { deleteAsset, isSvg, MENU_ICON_MAX_BYTES, menuIconKey, menuIconVersions, normalizeMenuIcon, saveAsset } from "@/lib/site-settings";
@@ -36,7 +37,8 @@ export async function saveSpaces(visible: { id: number; label: string; kind: str
   await sql.begin(async (tx) => {
     await tx`update spaces set hidden = true where id <> all(${[...seen]}::int[])`;
     for (const [i, v] of visible.entries()) {
-      await tx`update spaces set label = ${cleanLabel(v.label)}, kind = ${v.kind}, position = ${i}, hidden = false where id = ${v.id}`;
+      await tx`update spaces set label = ${cleanLabel(v.label)}, kind = ${v.kind},
+        list_type = case when kind = ${v.kind} then list_type else 'basic' end, position = ${i}, hidden = false where id = ${v.id}`;
     }
   });
   refresh();
@@ -50,9 +52,19 @@ export async function createSpace(kind: string, label: string): Promise<{ error?
   const [space] = await sql<Space[]>`
     insert into spaces (kind, label, position)
     values (${kind}, ${cleanLabel(label)}, (select coalesce(max(position), -1) + 1 from spaces))
-    returning id, kind, label, position, hidden`;
+    returning id, kind, label, position, hidden, list_type as "listType"`;
   refresh();
   return { space };
+}
+
+/** 게시판 하나의 목록 타입 (로그·아카이브·월드·문서 게시판만). */
+export async function saveListType(id: number, type: ListType): Promise<{ error?: string }> {
+  await requireUser();
+  if (!Number.isInteger(id) || !isListType(type)) return { error: "잘못된 요청입니다." };
+  const res = await sql`update spaces set list_type = ${type} where id = ${id} and kind = any(${[...LIST_SPACE_KINDS]})`;
+  if (res.count === 0) return { error: "게시판을 찾을 수 없습니다. 새로 고친 뒤 다시 해 주세요." };
+  refresh();
+  return {};
 }
 
 /** 비어 있는 게시판만 아주 지운다 (글이 있는 게시판은 메뉴에서 숨기기만 한다). */

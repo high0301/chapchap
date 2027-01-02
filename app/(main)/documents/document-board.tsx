@@ -11,8 +11,12 @@ import { AutoTextarea } from "@/app/components/auto-textarea";
 import { FieldHint, FieldLabel, FormError } from "@/app/components/field";
 import { useReadOnly } from "@/app/components/read-only";
 import { LockMark, SecretFields } from "@/app/components/secret";
+import { ThumbField } from "@/app/components/thumb-field";
+import { ThumbList, ThumbRow } from "@/app/components/thumb-list";
 import { cx } from "@/lib/cx";
 import { clampPage, documentUploadFold, LIST_PAGE_SIZE, pageCount, pageSlice } from "@/lib/gallery-paging";
+import { THUMB_FIELD } from "@/lib/list-type";
+import type { ThumbColsState } from "@/lib/thumb-cols";
 import { dayKey } from "@/lib/time";
 import { DOCUMENT_MAX_BYTES, DOCUMENT_TITLE_MAX, type DocumentItem } from "@/lib/types";
 import { addDocument, deleteDocument, writeDocument, type DocumentFormState } from "./actions";
@@ -21,7 +25,18 @@ function formatBytes(n: number) {
   return n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))}KB` : `${(n / 1024 / 1024).toFixed(1)}MB`;
 }
 
-export function DocumentBoard({ spaceId, docs, meId }: { spaceId: number; docs: DocumentItem[]; meId: number }) {
+export function DocumentBoard({
+  spaceId,
+  docs,
+  meId,
+  thumbs,
+}: {
+  spaceId: number;
+  docs: DocumentItem[];
+  meId: number;
+  /** 섬네일 리스트 타입: 목록에 섬네일을 보이고, 올릴 때 꼭 받는다. null 이면 기본 목록 */
+  thumbs: ThumbColsState | null;
+}) {
   const [writing, setWriting] = useState(false);
   // 10개가 넘으면 쪽으로 나눈다. 지우거나 올려 수가 바뀌어도 범위 안의 쪽에 머문다.
   const [pageAt, setPageAt] = useState(1);
@@ -77,13 +92,19 @@ export function DocumentBoard({ spaceId, docs, meId }: { spaceId: number; docs: 
           >
             {/* 그림자가 잘리지 않게 안쪽 여백을 두고 같은 만큼 바깥으로 당긴다 */}
             <div className="-mx-3 min-h-0 overflow-hidden px-3 pt-3 pb-3">
-              {writing ? <WriteForm spaceId={spaceId} /> : <UploadForm spaceId={spaceId} />}
+              {writing ? <WriteForm spaceId={spaceId} thumbs={!!thumbs} /> : <UploadForm spaceId={spaceId} thumbs={!!thumbs} />}
             </div>
           </div>
         </>
       )}
       {docs.length === 0 ? (
         <EmptyState>아직 올린 문서가 없습니다.</EmptyState>
+      ) : thumbs ? (
+        <ThumbList state={thumbs} className={readOnly ? undefined : "mt-7"}>
+          {pageSlice(docs, page, LIST_PAGE_SIZE).map((d) => (
+            <DocumentRow key={d.id} doc={d} mine={!readOnly && d.uploaderId === meId} thumbs />
+          ))}
+        </ThumbList>
       ) : (
         <ul className={readOnly ? undefined : "mt-7"}>
           {pageSlice(docs, page, LIST_PAGE_SIZE).map((d) => (
@@ -116,7 +137,7 @@ function FoldChevron({ folded }: { folded: boolean }) {
   );
 }
 
-function UploadForm({ spaceId }: { spaceId: number }) {
+function UploadForm({ spaceId, thumbs }: { spaceId: number; thumbs: boolean }) {
   const [state, action, pending] = useActionState<DocumentFormState, FormData>(addDocument.bind(null, spaceId), {});
   const [sizeError, setSizeError] = useState<string | null>(null);
 
@@ -127,7 +148,7 @@ function UploadForm({ spaceId }: { spaceId: number }) {
         e.preventDefault();
         const data = new FormData(e.currentTarget);
         // 너무 큰 파일은 서버 액션 요청 크기 제한에 먼저 걸려 액션이 통째로 실패하므로, 보내기 전에 막는다.
-        const size = data.getAll("file").concat(data.getAll("css")).reduce((n, f) => n + (f instanceof File ? f.size : 0), 0);
+        const size = ["file", "css", THUMB_FIELD].flatMap((k) => data.getAll(k)).reduce((n, f) => n + (f instanceof File ? f.size : 0), 0);
         if (size > DOCUMENT_MAX_BYTES) {
           setSizeError(`파일은 ${DOCUMENT_MAX_BYTES / 1024 / 1024}MB 이하만 올릴 수 있습니다.`);
           return;
@@ -137,9 +158,10 @@ function UploadForm({ spaceId }: { spaceId: number }) {
       }}
       className="flex flex-wrap items-end gap-6 box-soft p-5"
     >
-      {/* 두 칸을 함께 새로 그린다. 각각 같은 key 를 주면 형제끼리 key 가 겹친다 */}
+      {/* 칸들을 함께 새로 그린다. 각각 같은 key 를 주면 형제끼리 key 가 겹친다 */}
       <Fragment key={state.ok}>
         <UploadFields pending={pending} />
+        {thumbs && <ThumbField className="w-full" current={null} />}
         <SecretFields className="w-full" />
       </Fragment>
       <div className="flex items-center gap-3">
@@ -227,7 +249,7 @@ function FilePick({
   );
 }
 
-function WriteForm({ spaceId }: { spaceId: number }) {
+function WriteForm({ spaceId, thumbs }: { spaceId: number; thumbs: boolean }) {
   const [state, action, pending] = useActionState<DocumentFormState, FormData>(writeDocument.bind(null, spaceId), {});
   const [body, setBody] = useState("");
   // 글(txt)로 올릴지, 적은 코드를 그대로 그리는 HTML 로 올릴지
@@ -238,6 +260,7 @@ function WriteForm({ spaceId }: { spaceId: number }) {
         <FieldLabel>제목</FieldLabel>
         <input name="title" required maxLength={DOCUMENT_TITLE_MAX} className="field mt-2" />
       </label>
+      {thumbs && <ThumbField className="mt-6" current={null} />}
       <div className="mt-6">
         <div className="flex items-center gap-3">
           <FieldLabel>내용</FieldLabel>
@@ -290,22 +313,13 @@ function WriteForm({ spaceId }: { spaceId: number }) {
   );
 }
 
-function DocumentRow({ doc, mine }: { doc: DocumentItem; mine: boolean }) {
+function DocumentRow({ doc, mine, thumbs }: { doc: DocumentItem; mine: boolean; thumbs?: boolean }) {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
 
-  return (
-    <li className="flex items-center gap-4 -mx-3 rounded-lg px-3 transition-colors hover:bg-wash py-3">
-      <Link href={`/documents/${doc.id}`} className="group min-w-0 flex-1">
-        <p className={cx("truncate text-sm", doc.locked && "text-muted")}>
-          {doc.secret && <LockMark className="mr-1.5 text-muted" />}
-          {doc.title}
-        </p>
-        <p className="mt-0.5 text-[11px] text-muted tabular-nums">
-          {dayKey(doc.createdAt)} · {doc.uploaderName ?? "알 수 없음"} · {formatBytes(doc.size)}
-        </p>
-      </Link>
+  const tools = (
+    <>
       {error && <p className="text-xs text-danger">{error}</p>}
       {mine && (
         <>
@@ -331,6 +345,28 @@ function DocumentRow({ doc, mine }: { doc: DocumentItem; mine: boolean }) {
           })
         }
       />
+    </>
+  );
+
+  if (thumbs) {
+    return (
+      <ThumbRow href={`/documents/${doc.id}`} item={{ ...doc, date: dayKey(doc.createdAt), authorName: doc.uploaderName }}>
+        {mine && tools}
+      </ThumbRow>
+    );
+  }
+  return (
+    <li className="flex items-center gap-4 -mx-3 rounded-lg px-3 transition-colors hover:bg-wash py-3">
+      <Link href={`/documents/${doc.id}`} className="group min-w-0 flex-1">
+        <p className={cx("truncate text-sm", doc.locked && "text-muted")}>
+          {doc.secret && <LockMark className="mr-1.5 text-muted" />}
+          {doc.title}
+        </p>
+        <p className="mt-0.5 text-[11px] text-muted tabular-nums">
+          {dayKey(doc.createdAt)} · {doc.uploaderName ?? "알 수 없음"} · {formatBytes(doc.size)}
+        </p>
+      </Link>
+      {tools}
     </li>
   );
 }

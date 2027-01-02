@@ -16,8 +16,11 @@ import { ExportButton } from "@/app/components/export/export-button";
 import { PageShell, SpaceTitle } from "@/app/components/page-shell";
 import { resolveSpace, resolveViewerSpace } from "@/lib/spaces";
 import { MemberOnly } from "@/app/components/member-only";
+import { getThumbList } from "@/lib/thumbs";
+import { ThumbColsButton } from "@/app/components/thumb-cols";
 import { ReadOnlyProvider } from "@/app/components/read-only";
 import { LockMark } from "@/app/components/secret";
+import { ThumbList, ThumbRow } from "@/app/components/thumb-list";
 import { addBoardCategory, deleteBoardCategory, renameBoardCategory, renameBoardTag } from "./actions";
 
 export default function BoardPage({ searchParams }: PageProps<"/board">) {
@@ -28,6 +31,7 @@ export default function BoardPage({ searchParams }: PageProps<"/board">) {
       actions={
         // 방문자(읽기 전용)에게는 글쓰기 버튼을 보이지 않는다
         <Suspense fallback={null}>
+          <Cols searchParams={searchParams} />
           <MemberOnly>
             <Actions searchParams={searchParams} />
           </MemberOnly>
@@ -61,6 +65,14 @@ async function Actions({ searchParams }: { searchParams: SP }) {
   );
 }
 
+/** 섬네일 리스트일 때만: 1열 / 2열 전환 (방문자도 쓴다) */
+async function Cols({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const viewer = await requireViewer("board");
+  const space = await resolveViewerSpace(viewer, "board", (await searchParams).s);
+  const state = space && (await getThumbList(space.id));
+  return state && <ThumbColsButton state={state} />;
+}
+
 const idParam = (v: string | string[] | undefined) => (typeof v === "string" && /^\d{1,9}$/.test(v) ? Number(v) : undefined);
 
 async function PostList({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -76,7 +88,9 @@ async function PostList({ searchParams }: { searchParams: Promise<Record<string,
     title: SECRET_TITLE,
     tags: [],
     memoCount: 0,
+    thumbId: null,
   }));
+  const thumbs = await getThumbList(space.id);
   // 10개가 넘으면 ?page= 로 쪽을 나눈다. 카테고리·태그를 바꾸면 1쪽부터.
   const page = clampPage(idParam(sp.page) ?? 1, posts.length, LIST_PAGE_SIZE);
   const pages = pageCount(posts.length, LIST_PAGE_SIZE);
@@ -117,6 +131,12 @@ async function PostList({ searchParams }: { searchParams: Promise<Record<string,
 
       {posts.length === 0 ? (
         <EmptyState>{category || tag ? "조건에 맞는 게시물이 없습니다." : "아직 올린 대화가 없습니다."}</EmptyState>
+      ) : thumbs ? (
+        <ThumbList state={thumbs}>
+          {pageSlice(posts, page, LIST_PAGE_SIZE).map((p) => (
+            <ThumbRow key={p.id} href={`/board/${p.id}`} item={{ ...p, date: dayKey(p.createdAt) }} />
+          ))}
+        </ThumbList>
       ) : (
         <ul className="flex flex-col gap-0.5">
           {pageSlice(posts, page, LIST_PAGE_SIZE).map((p) => (

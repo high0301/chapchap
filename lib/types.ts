@@ -239,6 +239,12 @@ export type LogCard = LogSummary & {
   locked?: boolean;
   /** 올려 둔 스크립트. 없으면 null */
   script: LogScriptRef | null;
+  /** 로그를 만든 사람 */
+  authorName: string | null;
+  /** 책갈피에 단 노트 수 (지운 글의 것은 빼고) */
+  noteCount: number;
+  /** 섬네일 리스트에서 쓰는 섬네일 (없으면 null) */
+  thumbId: number | null;
 };
 
 /** 로그에 올려 둔 스크립트 (lib/scripts.ts) 의 이름과 키워드 항목 수. 목록·상세에 표시한다. */
@@ -284,6 +290,11 @@ export type DocumentItem = {
   createdAt: string;
   /** 비밀글 */
   secret: boolean;
+  /** 섬네일 리스트에서 쓰는 섬네일 (없으면 null) */
+  thumbId: number | null;
+  /** 메모에 단 댓글 수 */
+  commentCount: number;
+  memoCount: number;
   /** 비밀글에 열람 비밀번호가 걸려 있는지 */
   hasPassword: boolean;
   /** 보는 사람이 읽을 수 없는 비밀글 (목록에서 제목을 가렸다) */
@@ -517,6 +528,8 @@ export type BoardPostSummary = {
   category: BoardCategory | null;
   /** 이름 순 */
   tags: BoardTag[];
+  /** 섬네일 리스트에서 쓰는 섬네일 (없으면 null) */
+  thumbId: number | null;
   /** 비밀글 */
   secret: boolean;
   /** 보는 사람이 읽을 수 없는 비밀글 (목록에서 제목 등을 가렸다) */
@@ -622,6 +635,8 @@ export type WorldPostSummary = {
   importance: number;
   /** 이름 순 */
   tags: WorldTag[];
+  /** 섬네일 리스트에서 쓰는 섬네일 (없으면 null). 필드의 첫 이미지인 thumb 와 다르다 */
+  thumbId: number | null;
   /** 연관성 보드 위 자리 (옮긴 적 없으면 null) */
   boardX: number | null;
   boardY: number | null;

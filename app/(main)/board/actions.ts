@@ -14,6 +14,7 @@ import { canViewItem, checkSpace } from "@/lib/spaces";
 import { notifyBoardActivity } from "@/lib/push";
 import { toggleReaction } from "@/lib/reactions";
 import { canReadPost, readSecretForm } from "@/lib/secret";
+import { readThumbForm, saveThumb } from "@/lib/thumbs";
 import {
   BOARD_CATEGORY_MAX,
   BOARD_COMMENT_MAX,
@@ -106,6 +107,8 @@ export async function createBoardPost(rawSpaceId: number, _prev: BoardFormState,
   if ("error" in r) return { error: r.error };
   const s = await readSecretForm(form);
   if ("error" in s) return { error: s.error };
+  const t = await readThumbForm(form, "board", { spaceId });
+  if ("error" in t) return { error: t.error };
   const id = await sql.begin(async (tx) => {
     const [row] = await tx<{ id: number }[]>`
       insert into board_posts (space_id, author_id, title, format, raw, speakers, links, category_id, secret, secret_password)
@@ -113,6 +116,7 @@ export async function createBoardPost(rawSpaceId: number, _prev: BoardFormState,
         ${s.secret ?? false}, ${s.password ?? null})
       returning id`;
     await setTags(tx, spaceId, row.id, r.tags);
+    await saveThumb(tx, "board", row.id, t.image);
     await setLinkedLogs(tx, "board", row.id, r.logIds);
     return row.id;
   });
@@ -127,6 +131,8 @@ export async function updateBoardPost(id: number, _prev: BoardFormState, form: F
   if ("error" in r) return { error: r.error };
   const s = await readSecretForm(form);
   if ("error" in s) return { error: s.error };
+  const t = await readThumbForm(form, "board", { postId: id });
+  if ("error" in t) return { error: t.error };
   const ok = await sql.begin(async (tx) => {
     const [post] = await tx<{ space_id: number }[]>`
       select space_id from board_posts where id = ${id} and author_id = ${user.id} for update`;
@@ -139,6 +145,7 @@ export async function updateBoardPost(id: number, _prev: BoardFormState, form: F
     // 비밀번호가 바뀌었으면 전에 맞힌 사람도 다시 입력해야 한다
     if (s.password !== undefined) await tx`delete from secret_unlocks where kind = 'board' and post_id = ${id}`;
     await setTags(tx, post.space_id, id, r.tags);
+    await saveThumb(tx, "board", id, t.image);
     await setLinkedLogs(tx, "board", id, r.logIds);
     return true;
   });

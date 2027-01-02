@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { cx } from "@/lib/cx";
@@ -12,12 +12,14 @@ import { getSiteSettings, menuIconVersions, pageBgVersions } from "@/lib/site-se
 import { pageBgKey } from "@/lib/home-design";
 import { getVisitorSettings } from "@/lib/visitor";
 import { sql } from "@/lib/db";
+import { LIST_SPACE_KINDS } from "@/lib/list-type";
 import { getSendKeys } from "@/lib/send-key-server";
 import { BgmSettings } from "./bgm-settings";
+import { ListTypeSettings } from "./list-type-settings";
 import { PublicSiteSettings } from "./public-site-settings";
 import { RecoverySettings } from "./recovery-settings";
 import { SecretSettings } from "./secret-settings";
-import { SectionAnchor as Anchor, StickySectionBar, type PageSection } from "@/app/components/section-nav";
+import { SectionAnchor, StickySectionBar, type PageSection } from "@/app/components/section-nav";
 import { SendKeySettings } from "./send-key-settings";
 import { VisitorSettingsForm } from "./visitor-settings";
 import { SiteSettingsForm } from "./site-settings-form";
@@ -34,6 +36,15 @@ const TABS = [
   { key: "personal", label: "개인 설정" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
+
+/** 모바일에서는 위에 붙은 줄이 두 줄이라 그만큼 더 띄워 멈춘다 */
+function Anchor({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <SectionAnchor id={id} className="max-md:scroll-mt-25">
+      {children}
+    </SectionAnchor>
+  );
+}
 
 export default function SettingsPage({ searchParams }: PageProps<"/settings">) {
   return (
@@ -78,6 +89,7 @@ const SECTIONS: Record<Tab, PageSection[]> = {
     { id: "bgm", label: "BGM" },
     { id: "logo", label: "Logo" },
     { id: "menu", label: "Menu" },
+    { id: "list-type", label: "List Type" },
     { id: "invite-code", label: "Invite Code" },
     { id: "public-site", label: "Public Site" },
     { id: "visitor", label: "Visitor" },
@@ -134,6 +146,13 @@ async function CommonSettings() {
       </Anchor>
       <Anchor id="menu">
         <MenuSettings spaces={spaces.map((sp) => ({ ...sp, count: counts.get(sp.id) ?? 0 }))} icons={Object.fromEntries(icons)} />
+      </Anchor>
+      <Anchor id="list-type">
+        <ListTypeSettings
+          spaces={spaces
+            .filter((sp) => (LIST_SPACE_KINDS as readonly string[]).includes(sp.kind))
+            .map((sp) => ({ id: sp.id, kind: sp.kind, name: spaceName(sp), hidden: sp.hidden, listType: sp.listType }))}
+        />
       </Anchor>
       <Anchor id="invite-code">
         <InviteCode code={code} fromEnv={signupCodeFromEnv()} />

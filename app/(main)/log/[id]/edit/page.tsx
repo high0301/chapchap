@@ -9,6 +9,7 @@ import { getSecretInfo, secretPostsEnabled } from "@/lib/secret";
 import { updateLog } from "../../actions";
 import { LogForm } from "../../log-form";
 import { DeleteLogButton } from "./delete-button";
+import { thumbFieldOf } from "@/lib/thumbs";
 import { PageShell } from "@/app/components/page-shell";
 import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
 import { ActiveSpace } from "@/app/(main)/nav-links";
@@ -32,11 +33,12 @@ async function Form({ params }: { params: Promise<{ id: string }> }) {
   const id = parseIdParam((await params).id);
   const log = await getLog(id);
   if (!log) notFound();
-  const [characters, logs, categories, secret] = await Promise.all([
+  const [characters, logs, categories, secret, thumb] = await Promise.all([
     listAllCharacters(),
     listLogRefs(log.spaceId),
     listLogCategories(log.spaceId),
     getSecretInfo("log", id),
+    thumbFieldOf("log", { postId: id }),
   ]);
   // 로그 BGM 은 만든 사람만 고친다
   const mine = log.createdBy === user.id;
@@ -49,7 +51,7 @@ async function Form({ params }: { params: Promise<{ id: string }> }) {
     <ResetOnNavigate>
       <ActiveSpace id={log.spaceId} />
       {/* 폼이 길어서 칸 이동 탭을 스크롤 영역 위에 붙여 둔다 */}
-      <StickySectionBar sections={logFormSections({ script: mine, secret: secretEnabled, bgm: mine })} />
+      <StickySectionBar sections={logFormSections({ script: mine, secret: secretEnabled, bgm: mine, thumb: !!thumb })} />
       <SecretEnabledProvider value={secretEnabled}>
         <LogForm
           action={updateLog.bind(null, log.id)}
@@ -71,6 +73,7 @@ async function Form({ params }: { params: Promise<{ id: string }> }) {
           }}
           submitLabel="저장"
           cancelHref={`/log/${log.id}`}
+          thumb={thumb}
           script={mine ? { logId: log.id, info: script } : undefined}
         />
       </SecretEnabledProvider>

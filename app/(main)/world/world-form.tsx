@@ -6,6 +6,7 @@ import { Spinner } from "@/app/components/spinner";
 import { Button, ButtonLink } from "@/app/components/button";
 import { FieldLabel, FormError } from "@/app/components/field";
 import { SecretFields } from "@/app/components/secret";
+import { ThumbField } from "@/app/components/thumb-field";
 import { cx } from "@/lib/cx";
 import {
   GALLERY_MAX_MB,
@@ -87,6 +88,7 @@ export function WorldForm({
   posts,
   submitLabel,
   cancelHref,
+  thumb,
 }: {
   action: (prev: WorldFormState, form: FormData) => Promise<WorldFormState>;
   /** 이 글의 월드 게시판 (템플릿은 게시판마다 따로) */
@@ -100,6 +102,8 @@ export function WorldForm({
   posts: WorldPostRef[];
   submitLabel: string;
   cancelHref: string;
+  /** 섬네일 리스트인 게시판이면 섬네일 칸을 둔다 (id 는 이미 올린 섬네일) */
+  thumb?: { id: number | null };
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const [title, setTitle] = useState(initial.title);
@@ -177,6 +181,8 @@ export function WorldForm({
           className="field mt-2"
         />
       </label>
+
+      {thumb && <ThumbField className="mt-8" current={thumb.id} />}
 
       <div className="mt-8 max-w-xl">
         <FieldLabel>세계의 분류</FieldLabel>

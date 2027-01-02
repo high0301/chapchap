@@ -6,6 +6,7 @@ import { Button, ButtonLink } from "@/app/components/button";
 import { FieldHint, FieldLabel, FormError } from "@/app/components/field";
 import { SecretFields } from "@/app/components/secret";
 import { SectionAnchor } from "@/app/components/section-nav";
+import { ThumbField } from "@/app/components/thumb-field";
 import { DOCUMENT_TITLE_MAX, type DocumentItem, type GalleryLogRef } from "@/lib/types";
 import { LogPicker } from "../gallery/log-picker";
 import { updateDocument, type DocumentFormState } from "./actions";
@@ -16,12 +17,15 @@ export function DocumentEditForm({
   body: initialBody,
   logOptions,
   initialLogs,
+  thumb,
 }: {
   doc: DocumentItem;
   body: string | null;
   /** 이을 수 있는 로그 (LogPicker) */
   logOptions: GalleryLogRef[];
   initialLogs: number[];
+  /** 섬네일 리스트인 게시판이면 섬네일 칸을 둔다 (id 는 이미 올린 섬네일) */
+  thumb?: { id: number | null };
 }) {
   const [state, action, pending] = useActionState<DocumentFormState, FormData>(updateDocument.bind(null, doc.id), {});
   const [body, setBody] = useState(initialBody ?? "");
@@ -34,6 +38,11 @@ export function DocumentEditForm({
         <FieldLabel>제목</FieldLabel>
         <input name="title" required defaultValue={doc.title} maxLength={DOCUMENT_TITLE_MAX} className="field mt-2" />
       </label>
+      {thumb && (
+        <SectionAnchor id="document-thumb">
+          <ThumbField className="mt-6" current={thumb.id} />
+        </SectionAnchor>
+      )}
       {initialBody !== null && (
         <label id="document-body" className="mt-6 block scroll-mt-16">
           <FieldLabel>내용</FieldLabel>

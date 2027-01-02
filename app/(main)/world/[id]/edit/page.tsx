@@ -5,6 +5,7 @@ import { parseIdParam } from "@/lib/params";
 import { getSecretInfo, secretPostsEnabled } from "@/lib/secret";
 import { getWorldPost, listWorldCategories, listWorldPostRefs, listWorldRealms, listWorldTags, listWorldTemplates } from "@/lib/world";
 import { EmptyState } from "@/app/components/empty-state";
+import { thumbFieldOf } from "@/lib/thumbs";
 import { PageShell } from "@/app/components/page-shell";
 import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
 import { SecretEnabledProvider } from "@/app/components/secret";
@@ -34,7 +35,7 @@ async function Form({ params }: { params: Promise<{ id: string }> }) {
     listWorldPostRefs(post.spaceId),
   ]);
   if (post.authorId !== user.id) return <EmptyState>올린 사람만 고칠 수 있습니다.</EmptyState>;
-  const secret = await getSecretInfo("world", post.id);
+  const [secret, thumb] = await Promise.all([getSecretInfo("world", post.id), thumbFieldOf("world", { postId: post.id })]);
   return (
     <ResetOnNavigate>
       <ActiveSpace id={post.spaceId} />
@@ -60,6 +61,7 @@ async function Form({ params }: { params: Promise<{ id: string }> }) {
           posts={posts.filter((p) => p.id !== post.id)}
           submitLabel="저장"
           cancelHref={`/world/${post.id}`}
+          thumb={thumb}
         />
       </SecretEnabledProvider>
     </ResetOnNavigate>

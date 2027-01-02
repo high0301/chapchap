@@ -5,11 +5,13 @@ import { flushSync } from "react-dom";
 import Form from "next/form";
 import Link from "next/link";
 import { cx } from "@/lib/cx";
+import type { ThumbColsState } from "@/lib/thumb-cols";
 import { dayKey } from "@/lib/time";
 import { BOARD_TAG_MAX, worldImageUrl, type WorldLink, type WorldPostSummary, type WorldTag } from "@/lib/types";
 import { EditButton } from "@/app/components/category-bar";
 import { EmptyState } from "@/app/components/empty-state";
 import { LockMark } from "@/app/components/secret";
+import { ThumbList, ThumbRow } from "@/app/components/thumb-list";
 import { renameWorldTag } from "./actions";
 import { Masonry } from "./masonry";
 import {
@@ -42,6 +44,7 @@ export function WorldViews({
   filters,
   initialView,
   canSwitch,
+  thumbs,
 }: {
   posts: WorldPostSummary[];
   links: WorldLink[];
@@ -50,6 +53,8 @@ export function WorldViews({
   initialView: View;
   /** 세계를 하나 골랐을 때만 중요도·연관성 보기를 쓴다 */
   canSwitch: boolean;
+  /** 목록 보기를 섬네일 리스트로 (Settings → List Type). null 이면 기본 목록 */
+  thumbs: ThumbColsState | null;
 }) {
   const [view, setView] = useState<View>(initialView);
   // 화면에서 보기를 바꿨으면 중요도 소제목이 카드가 자리를 잡은 뒤 떠오른다 (처음 열 때는 그냥 보인다).
@@ -226,6 +231,12 @@ export function WorldViews({
               );
             })}
         </div>
+      ) : thumbs ? (
+        <ThumbList state={thumbs}>
+          {posts.map((p) => (
+            <ThumbRow key={p.id} href={`/world/${p.id}`} item={{ ...p, date: dayKey(p.createdAt) }} />
+          ))}
+        </ThumbList>
       ) : (
         <Cards posts={posts} fade={fade} onShare={cropOnShare} />
       )}

@@ -11,6 +11,7 @@ import { HttpError } from "@/lib/http";
 import { parseScript, ScriptError } from "@/lib/script-format";
 import { saveScript } from "@/lib/scripts";
 import { readBgmDraft, saveBgmDraft } from "@/lib/bgm-draft";
+import { readThumbForm, saveThumb } from "@/lib/thumbs";
 import { LOG_CATEGORY_MAX, normalizeTag } from "@/lib/types";
 
 export type LogFormState = { error?: string };
@@ -127,6 +128,8 @@ export async function createLog(rawSpaceId: number, _prev: LogFormState, form: F
   if ("error" in s) return { error: s.error };
   const sc = await readScriptForm(form);
   if ("error" in sc) return { error: sc.error };
+  const t = await readThumbForm(form, "log", { spaceId });
+  if ("error" in t) return { error: t.error };
   // 만들 때 같이 고른 BGM. 로그를 만들기 전에 모두 검사한다.
   const bgm = await readBgmDraft(form);
   if ("error" in bgm) return { error: bgm.error };
@@ -146,6 +149,7 @@ export async function createLog(rawSpaceId: number, _prev: LogFormState, form: F
         from unnest(${input.characterIds}::int[], ${input.sides}::text[], ${input.bubbleSides}::text[]) as s(id, side, bubble_side)
         join characters c on c.id = s.id and c.deleted_at is null`;
     }
+    await saveThumb(tx, "log", log.id, t.image);
     return { id: log.id };
   });
   if ("error" in res) return { error: res.error };
@@ -170,6 +174,8 @@ export async function updateLog(logId: number, _prev: LogFormState, form: FormDa
   if ("error" in s) return { error: s.error };
   const sc = await readScriptForm(form);
   if ("error" in sc) return { error: sc.error };
+  const t = await readThumbForm(form, "log", { postId: logId });
+  if ("error" in t) return { error: t.error };
 
   const error = await sql.begin(async (tx) => {
     const [found] = await tx<{ space_id: number }[]>`select space_id from logs where id = ${logId} for update`;
@@ -183,6 +189,7 @@ export async function updateLog(logId: number, _prev: LogFormState, form: FormDa
       where id = ${logId}`;
     // 비밀번호가 바뀌었으면 전에 맞힌 사람도 다시 입력해야 한다
     if (s.password !== undefined) await tx`delete from secret_unlocks where kind = 'log' and post_id = ${logId}`;
+    await saveThumb(tx, "log", logId, t.image);
     // 이미 글에 쓰인 캐릭터는 빼더라도 글은 그대로 남는다(작성 권한만 사라짐).
     await tx`delete from log_characters where log_id = ${logId} and character_id <> all(${input.characterIds}::int[])`;
     if (input.characterIds.length) {

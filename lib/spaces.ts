@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import type { Viewer } from "./auth";
 import { sql } from "./db";
 import { HttpError } from "./http";
+import type { ListType } from "./list-type";
 import { menuTarget, type MenuTarget } from "./site-settings-shared";
 
 /*
@@ -12,7 +13,7 @@ import { menuTarget, type MenuTarget } from "./site-settings-shared";
 */
 
 export type SpaceKind = MenuTarget;
-export type Space = { id: number; kind: SpaceKind; label: string; position: number; hidden: boolean };
+export type Space = { id: number; kind: SpaceKind; label: string; position: number; hidden: boolean; listType: ListType };
 
 /** 이름이 비었으면 종류의 기본 이름 */
 export const spaceName = (s: Pick<Space, "kind" | "label">) => s.label || menuTarget(s.kind).label;
@@ -25,7 +26,7 @@ export function spaceHref(s: Pick<Space, "id" | "kind">, defaults: Map<SpaceKind
 
 /** 모든 게시판 (메뉴 순서). 요청마다 한 번 읽는다. */
 export const listSpaces = cache(async (): Promise<Space[]> => {
-  return sql<Space[]>`select id, kind, label, position, hidden from spaces order by position, id`;
+  return sql<Space[]>`select id, kind, label, position, hidden, list_type as "listType" from spaces order by position, id`;
 });
 
 /** 종류마다 기본 게시판(가장 먼저 만든 것) id */

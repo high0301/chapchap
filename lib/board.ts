@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "./db";
 import { reactionsOf } from "./reactions";
+import { thumbColumn } from "./thumbs";
 import type { BoardCategory, BoardComment, BoardMemo, BoardPost, BoardPostSummary, BoardTag, DocumentMemoComment, Reacted } from "./types";
 
 // 아카이브 조회. 로그인한 사용자 모두가 볼 수 있고, 수정 권한은 각 액션에서 확인한다.
@@ -10,6 +11,7 @@ const summaryColumns = () => sql`
   to_char(p.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as "createdAt",
   (select count(*)::int from board_comments c where c.post_id = p.id) as "commentCount",
   (select count(*)::int from board_memos m where m.post_id = p.id) as "memoCount",
+  ${thumbColumn("board", "p.id")} as "thumbId",
   case when cat.id is null then null else json_build_object('id', cat.id, 'name', cat.name) end as category,
   coalesce((
     select json_agg(json_build_object('id', t.id, 'name', t.name) order by t.name)

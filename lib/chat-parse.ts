@@ -1,11 +1,13 @@
-// 카카오톡 / 트위터에서 복사한 대화 텍스트를 메시지 목록으로 바꾼다.
+// 카카오톡 / 트위터 / 마스토돈에서 복사한 대화 텍스트를 메시지 목록으로 바꾼다.
 // 서버(게시물 보기)와 클라이언트(작성 중 미리보기) 양쪽에서 같은 결과를 내도록 순수 함수로만 둔다.
 import { startsWithLink } from "./chat-links";
+import { findMastodonHeaders, parseMastodon } from "./mastodon-parse";
 
-export type ChatFormat = "kakao" | "twitter" | "text";
+export type ChatFormat = "kakao" | "twitter" | "mastodon" | "text";
 export const CHAT_FORMATS: { value: ChatFormat; label: string }[] = [
   { value: "kakao", label: "카카오톡" },
   { value: "twitter", label: "트위터" },
+  { value: "mastodon", label: "마스토돈" },
   { value: "text", label: "이름: 내용" },
 ];
 
@@ -209,15 +211,21 @@ function finish(items: ChatItem[]): ChatItem[] {
 /** 붙여 넣은 텍스트가 어떤 형식인지 앞부분을 보고 짐작한다. */
 export function detectFormat(raw: string): ChatFormat {
   const lines = splitLines(raw).slice(0, 300);
-  let kakao = 0;
-  for (const l of lines) if (KAKAO_PC.test(l) || (KAKAO_MOBILE_PREFIX.test(l) && l.includes(" : "))) kakao++;
-  if (kakao >= 1) return "kakao";
+  const kakao = lines.findIndex((l) => KAKAO_PC.test(l) || (KAKAO_MOBILE_PREFIX.test(l) && l.includes(" : ")));
+  // 트위터와 머리줄이 비슷해서, 마스토돈에만 있는 모양(@아이디@서버, "5분 전" 등)이 있을 때만 마스토돈으로 본다.
+  // 툿 안에 카톡 대화를 옮겨 적기도 하므로 카카오톡과는 먼저 나온 쪽을 따른다.
+  const mastodon = findMastodonHeaders(lines);
+  const strong = mastodon.find((h) => h.strong);
+  if (strong && (kakao < 0 || strong.start < kakao)) return "mastodon";
+  if (kakao >= 0) return "kakao";
   if (findTwitterHeaders(lines).length >= 1) return "twitter";
+  if (mastodon.length >= 1) return "mastodon";
   return "text";
 }
 
 export function parseChat(raw: string, format: ChatFormat): ChatItem[] {
   if (format === "kakao") return parseKakao(raw);
+  if (format === "mastodon") return withDividers(raw, (part) => finish(parseMastodon(splitLines(part))));
   return withDividers(raw, format === "twitter" ? parseTwitter : parseText);
 }
 
@@ -262,5 +270,5 @@ export function resolveSpeakers(names: string[], saved: ChatSpeaker[]): ChatSpea
 }
 
 export function isChatFormat(v: unknown): v is ChatFormat {
-  return v === "kakao" || v === "twitter" || v === "text";
+  return CHAT_FORMATS.some((f) => f.value === v);
 }

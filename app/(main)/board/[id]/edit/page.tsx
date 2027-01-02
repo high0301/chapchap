@@ -6,6 +6,7 @@ import { listLinkedLogs, logPickerOptions } from "@/lib/log-links";
 import { parseIdParam } from "@/lib/params";
 import { getSecretInfo, secretPostsEnabled } from "@/lib/secret";
 import { EmptyState } from "@/app/components/empty-state";
+import { thumbFieldOf } from "@/lib/thumbs";
 import { PageShell } from "@/app/components/page-shell";
 import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
 import { SecretEnabledProvider } from "@/app/components/secret";
@@ -36,12 +37,16 @@ async function Form({ params }: { params: Promise<{ id: string }> }) {
   if (!post) notFound();
   const [categories, tags] = await Promise.all([listBoardCategories(post.spaceId), listBoardTags(post.spaceId)]);
   if (post.authorId !== user.id) return <EmptyState>올린 사람만 고칠 수 있습니다.</EmptyState>;
-  const [secret, secretEnabled] = await Promise.all([getSecretInfo("board", post.id), secretPostsEnabled()]);
+  const [secret, secretEnabled, thumb] = await Promise.all([
+    getSecretInfo("board", post.id),
+    secretPostsEnabled(),
+    thumbFieldOf("board", { postId: post.id }),
+  ]);
   return (
     <ResetOnNavigate>
       <ActiveSpace id={post.spaceId} />
       {/* 폼이 길어서 칸 이동 탭을 스크롤 영역 위에 붙여 둔다 */}
-      <StickySectionBar sections={boardFormSections({ secret: secretEnabled })} />
+      <StickySectionBar sections={boardFormSections({ secret: secretEnabled, thumb: !!thumb })} />
       <SecretEnabledProvider value={secretEnabled}>
         <BoardForm
           action={updateBoardPost.bind(null, post.id)}
@@ -62,6 +67,7 @@ async function Form({ params }: { params: Promise<{ id: string }> }) {
           logOptions={logOptions}
           submitLabel="저장"
           cancelHref={`/board/${post.id}`}
+          thumb={thumb}
         />
       </SecretEnabledProvider>
     </ResetOnNavigate>

@@ -6,6 +6,7 @@ import { FieldHint, FieldLabel, FormError } from "@/app/components/field";
 import { LinkFields } from "@/app/components/link-fields";
 import { SecretFields } from "@/app/components/secret";
 import { SectionAnchor } from "@/app/components/section-nav";
+import { ThumbField } from "@/app/components/thumb-field";
 import { cx } from "@/lib/cx";
 import {
   CHAT_FORMATS,
@@ -17,6 +18,8 @@ import {
   type ChatSide,
   type ChatSpeaker,
 } from "@/lib/chat-parse";
+import { looksLikeOutbox, readOutbox, type Toot } from "@/lib/mastodon-export";
+import { isMastodonFile, readMastodonFile, toResult } from "@/lib/mastodon-file";
 import {
   BOARD_RAW_MAX,
   BOARD_SPEAKER_LABEL_MAX,
@@ -30,6 +33,7 @@ import { LogPicker } from "../gallery/log-picker";
 import { TagPicker } from "../gallery/tag-picker";
 import type { BoardFormState } from "./actions";
 import { ChatView } from "./chat-view";
+import { MastodonImport } from "./mastodon-import";
 
 type Initial = {
   title: string;
@@ -53,6 +57,7 @@ export function BoardForm({
   logOptions,
   submitLabel,
   cancelHref,
+  thumb,
 }: {
   action: (prev: BoardFormState, form: FormData) => Promise<BoardFormState>;
   initial: Initial;
@@ -62,6 +67,8 @@ export function BoardForm({
   logOptions: GalleryLogRef[];
   submitLabel: string;
   cancelHref: string;
+  /** 섬네일 리스트인 게시판이면 섬네일 칸을 둔다 (id 는 이미 올린 섬네일) */
+  thumb?: { id: number | null };
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const [title, setTitle] = useState(initial.title);
@@ -69,6 +76,8 @@ export function BoardForm({
   const [raw, setRaw] = useState(initial.raw);
   const [overrides, setOverrides] = useState<ChatSpeaker[]>(initial.speakers);
   const [fileError, setFileError] = useState<string>();
+  // 마스토돈 내보내기 파일에서 읽은 툿. 고르는 동안만 들고 있다.
+  const [toots, setToots] = useState<Toot[] | null>(null);
   const [category, setCategory] = useState(initial.category);
   const [tagNames, setTagNames] = useState(initial.tags);
   // 빈 줄 하나는 늘 둔다 (처음 쓰는 사람이 바로 적을 수 있도록)
@@ -92,11 +101,20 @@ export function BoardForm({
   async function loadFile(file: File | undefined) {
     if (!file) return;
     setFileError(undefined);
+    if (isMastodonFile(file)) {
+      takeToots(await readMastodonFile(file));
+      return;
+    }
     if (file.size > BOARD_RAW_MAX * 4) {
       setFileError("파일이 너무 큽니다.");
       return;
     }
     setRaw((await file.text()).replace(/^﻿/, ""));
+  }
+
+  function takeToots(r: { toots: Toot[] } | { error: string }) {
+    setFileError("error" in r ? r.error : undefined);
+    if ("toots" in r) setToots(r.toots);
   }
 
   return (
@@ -124,6 +142,12 @@ export function BoardForm({
           className="field mt-2"
         />
       </label>
+
+      {thumb && (
+        <SectionAnchor id="board-thumb">
+          <ThumbField className="mt-8" current={thumb.id} />
+        </SectionAnchor>
+      )}
 
       <div id="board-category" className="mt-8 grid max-w-4xl scroll-mt-16 gap-8 md:grid-cols-2">
         <div>
@@ -183,10 +207,10 @@ export function BoardForm({
           <div className="flex items-center justify-between">
             <FieldLabel>대화 붙여 넣기</FieldLabel>
             <label className="cursor-pointer text-[11px] text-muted hover:text-ink">
-              txt 파일 불러오기
+              파일 불러오기 (txt · 마스토돈 zip)
               <input
                 type="file"
-                accept=".txt,text/plain"
+                accept=".txt,text/plain,.zip,.json"
                 className="sr-only"
                 onChange={(e) => {
                   void loadFile(e.target.files?.[0]);
@@ -195,10 +219,29 @@ export function BoardForm({
               />
             </label>
           </div>
+          {toots && (
+            <MastodonImport
+              toots={toots}
+              onChange={setToots}
+              onImport={(text) => {
+                setRaw(text);
+                setChoice("mastodon");
+                setToots(null);
+              }}
+              onCancel={() => setToots(null)}
+            />
+          )}
           <textarea
             name="raw"
             value={raw}
             onChange={(e) => setRaw(e.target.value)}
+            onPaste={(e) => {
+              // outbox.json 내용을 그대로 붙여 넣으면 툿을 고르는 칸으로 넘긴다
+              const text = e.clipboardData.getData("text/plain");
+              if (!looksLikeOutbox(text)) return;
+              e.preventDefault();
+              takeToots(toResult(readOutbox(text)));
+            }}
             maxLength={BOARD_RAW_MAX}
             spellCheck={false}
             placeholder={PLACEHOLDER}
@@ -207,6 +250,9 @@ export function BoardForm({
           <FieldHint>
             카카오톡: 대화방 ≡ → 대화 내용 내보내기(txt) 또는 PC 에서 메시지를 골라 복사 · 트위터: 타래를 드래그해 복사 · 그 밖에는
             &quot;이름: 내용&quot;
+          </FieldHint>
+          <FieldHint>
+            마스토돈: 웹에서 글타래를 드래그해 복사, 또는 설정 → 가져오기 및 내보내기에서 내려받은 아카이브(zip)나 outbox.json 불러오기
           </FieldHint>
           <FieldHint>
             링크: 대화 속 https://… 주소는 저절로 링크가 됩니다. 글자에 걸려면{" "}

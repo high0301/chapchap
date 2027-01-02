@@ -11,6 +11,7 @@ import { sniffImage } from "@/lib/image";
 import { readSecretForm } from "@/lib/secret";
 import { listWorldMemos, listWorldTemplates } from "@/lib/world";
 import { readFields, readShapes, searchTextOf } from "@/lib/world-fields";
+import { readThumbForm, saveThumb } from "@/lib/thumbs";
 import {
   BOARD_CATEGORY_MAX,
   BOARD_TAG_MAX,
@@ -151,6 +152,8 @@ export async function createWorldPost(rawSpaceId: number, _prev: WorldFormState,
   if ("error" in r) return { error: r.error };
   const s = await readSecretForm(form);
   if ("error" in s) return { error: s.error };
+  const t = await readThumbForm(form, "world", { spaceId });
+  if ("error" in t) return { error: t.error };
   const id = await sql.begin(async (tx) => {
     const [row] = await tx<{ id: number }[]>`
       insert into world_posts (space_id, author_id, title, category_id, realm_id, importance, secret, secret_password)
@@ -162,6 +165,7 @@ export async function createWorldPost(rawSpaceId: number, _prev: WorldFormState,
       update world_posts set fields = ${sql.json(fields)}, search_text = ${searchTextOf(r.title, fields)}
       where id = ${row.id}`;
     await setTags(tx, spaceId, row.id, r.tags);
+    await saveThumb(tx, "world", row.id, t.image);
     await setLinks(tx, row.id, r.links);
     return row.id;
   });
@@ -176,6 +180,8 @@ export async function updateWorldPost(id: number, _prev: WorldFormState, form: F
   if ("error" in r) return { error: r.error };
   const s = await readSecretForm(form);
   if ("error" in s) return { error: s.error };
+  const t = await readThumbForm(form, "world", { postId: id });
+  if ("error" in t) return { error: t.error };
   const ok = await sql.begin(async (tx) => {
     const [mine] = await tx<{ space_id: number }[]>`
       select space_id from world_posts where id = ${id} and author_id = ${user.id} for update`;
@@ -190,6 +196,7 @@ export async function updateWorldPost(id: number, _prev: WorldFormState, form: F
     // 비밀번호가 바뀌었으면 전에 맞힌 사람도 다시 입력해야 한다
     if (s.password !== undefined) await tx`delete from secret_unlocks where kind = 'world' and post_id = ${id}`;
     await setTags(tx, mine.space_id, id, r.tags);
+    await saveThumb(tx, "world", id, t.image);
     // 분류가 바뀌었으면 다른 분류의 글과의 연결은 여기서 빠진다.
     await setLinks(tx, id, r.links);
     return true;

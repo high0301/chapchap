@@ -6,6 +6,7 @@ import { listLinkedLogs, logPickerOptions } from "@/lib/log-links";
 import { parseIdParam } from "@/lib/params";
 import { secretPostsEnabled } from "@/lib/secret";
 import { EmptyState } from "@/app/components/empty-state";
+import { thumbFieldOf } from "@/lib/thumbs";
 import { PageShell } from "@/app/components/page-shell";
 import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
 import { SecretEnabledProvider } from "@/app/components/secret";
@@ -30,19 +31,20 @@ async function Form({ params }: { params: Promise<{ id: string }> }) {
   if (!doc) notFound();
   if (doc.uploaderId !== user.id) return <EmptyState>올린 사람만 고칠 수 있습니다.</EmptyState>;
   // txt·HTML 문서(글쓰기로 올린 글 포함)는 내용도 고친다
-  const [body, logOptions, linked, secret] = await Promise.all([
+  const [body, logOptions, linked, secret, thumb] = await Promise.all([
     doc.kind !== "pdf" ? getDocumentText(doc.id).then((t) => t ?? "") : null,
     logPickerOptions(),
     listLinkedLogs("document", doc.id),
     secretPostsEnabled(),
+    thumbFieldOf("document", { postId: doc.id }),
   ]);
   return (
     <ResetOnNavigate>
       <ActiveSpace id={doc.spaceId} />
       {/* 폼이 길어서 칸 이동 탭을 스크롤 영역 위에 붙여 둔다 */}
-      <StickySectionBar sections={documentFormSections({ body: body !== null, secret })} />
+      <StickySectionBar sections={documentFormSections({ body: body !== null, secret, thumb: !!thumb })} />
       <SecretEnabledProvider value={secret}>
-        <DocumentEditForm doc={doc} body={body} logOptions={logOptions} initialLogs={linked.map((l) => l.id)} />
+        <DocumentEditForm doc={doc} body={body} logOptions={logOptions} initialLogs={linked.map((l) => l.id)} thumb={thumb} />
       </SecretEnabledProvider>
     </ResetOnNavigate>
   );

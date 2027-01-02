@@ -7,6 +7,7 @@ import { Button, ButtonLink } from "@/app/components/button";
 import { FieldLabel, FormError, TextField } from "@/app/components/field";
 import { SecretFields } from "@/app/components/secret";
 import { SectionAnchor } from "@/app/components/section-nav";
+import { ThumbField } from "@/app/components/thumb-field";
 import type { CharacterWithOwner, GalleryLogRef, LogCategory, LogMode, StandingSide } from "@/lib/types";
 import { LogPicker } from "../gallery/log-picker";
 import { TagPicker } from "../gallery/tag-picker";
@@ -43,9 +44,11 @@ type Props = {
   script?: { logId?: number; info: ScriptInfo | null };
   /** 새 로그를 만들 때 BGM 도 같이 고르게 한다 (고칠 때는 수정 화면 아래의 BGM 칸에서 바로 고친다) */
   bgm?: boolean;
+  /** 섬네일 리스트인 게시판이면 섬네일 칸을 둔다 (id 는 이미 올린 섬네일) */
+  thumb?: { id: number | null };
 };
 
-export function LogForm({ action, characters, logs, categories, myUserId, initial, submitLabel, cancelHref, script, bgm }: Props) {
+export function LogForm({ action, characters, logs, categories, myUserId, initial, submitLabel, cancelHref, script, bgm, thumb }: Props) {
   // 만들 때 고른 BGM. 파일이라 폼 칸으로 두지 않고, 보낼 때 폼 데이터에 붙인다.
   const [bgmDrafts, setBgmDrafts] = useState<BgmDraft[]>([]);
   const bgmRef = useRef(bgmDrafts);
@@ -103,6 +106,12 @@ export function LogForm({ action, characters, logs, categories, myUserId, initia
         <TextField label="Date" className="tabular-nums" type="date" name="logDate" defaultValue={initial.logDate} required />
         <TextField label="Title (선택)" name="title" maxLength={100} defaultValue={initial.title ?? ""} placeholder="제목 없음" />
       </div>
+
+      {thumb && (
+        <SectionAnchor id="log-thumb">
+          <ThumbField current={thumb.id} />
+        </SectionAnchor>
+      )}
 
       <SectionAnchor id="log-layout">
         <ModePicker initial={initial.mode ?? "unified"} />

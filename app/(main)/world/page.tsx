@@ -9,6 +9,8 @@ import { EmptyState } from "@/app/components/empty-state";
 import { PageShell, SpaceTitle } from "@/app/components/page-shell";
 import { resolveSpace, resolveViewerSpace } from "@/lib/spaces";
 import { MemberOnly } from "@/app/components/member-only";
+import { getThumbList } from "@/lib/thumbs";
+import { ThumbColsButton } from "@/app/components/thumb-cols";
 import { ReadOnlyProvider } from "@/app/components/read-only";
 import {
   addWorldCategory,
@@ -29,6 +31,7 @@ export default function WorldPage({ searchParams }: PageProps<"/world">) {
       actions={
         // 방문자(읽기 전용)에게는 글쓰기 버튼을 보이지 않는다
         <Suspense fallback={null}>
+          <Cols searchParams={searchParams} />
           <MemberOnly>
             <NewButton searchParams={searchParams} />
           </MemberOnly>
@@ -55,6 +58,14 @@ async function NewButton({ searchParams }: { searchParams: SP }) {
   );
 }
 
+/** 섬네일 리스트일 때만: 1열 / 2열 전환 (방문자도 쓴다) */
+async function Cols({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const viewer = await requireViewer("world");
+  const space = await resolveViewerSpace(viewer, "world", (await searchParams).s);
+  const state = space && (await getThumbList(space.id));
+  return state && <ThumbColsButton state={state} />;
+}
+
 const idParam = (v: string | string[] | undefined) => (typeof v === "string" && /^\d{1,9}$/.test(v) ? Number(v) : undefined);
 
 async function PostList({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -77,7 +88,7 @@ async function PostList({ searchParams }: { searchParams: Promise<Record<string,
   // 보기는 화면에서 바로 바꾸므로, 세계를 골랐으면 연관성 보드의 선도 미리 받아 둔다.
   const [posts, links] = await Promise.all([
     listWorldPosts(space.id, { realmId: realm?.id, categoryId: category?.id, tagId: tag?.id, q }).then((list) =>
-      maskSecret("world", list, () => ({ title: SECRET_TITLE, excerpt: "", thumb: null, tags: [], memoCount: 0 })),
+      maskSecret("world", list, () => ({ title: SECRET_TITLE, excerpt: "", thumb: null, thumbId: null, tags: [], memoCount: 0 })),
     ),
     realm ? listWorldLinks(space.id) : Promise.resolve([] as WorldLink[]),
   ]);
@@ -129,6 +140,7 @@ async function PostList({ searchParams }: { searchParams: Promise<Record<string,
         filters={filters}
         initialView={view}
         canSwitch={!!realm}
+        thumbs={await getThumbList(space.id)}
       />
     </ReadOnlyProvider>
   );

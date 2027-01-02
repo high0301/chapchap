@@ -7,6 +7,7 @@ import { sql } from "@/lib/db";
 import { checkSpace } from "@/lib/spaces";
 import { readLogIds, setLinkedLogs } from "@/lib/log-links";
 import { readSecretForm } from "@/lib/secret";
+import { readThumbForm, saveThumb } from "@/lib/thumbs";
 import { DOCUMENT_MAX_BYTES, DOCUMENT_TITLE_MAX, type DocumentKind } from "@/lib/types";
 
 export type DocumentFormState = { error?: string; ok?: number };
@@ -48,9 +49,9 @@ export async function addDocument(rawSpaceId: number, _prev: DocumentFormState, 
     if (raw.length > DOCUMENT_MAX_BYTES) return { error: `파일은 ${DOCUMENT_MAX_BYTES / 1024 / 1024}MB 이하만 올릴 수 있습니다.` };
   } else if (css) return { error: "CSS 는 HTML 파일과 같이 올릴 때만 쓸 수 있습니다." };
 
-  await sql`
-    insert into documents (space_id, uploaded_by, title, file, size, kind, secret, secret_password)
-    values (${spaceId}, ${user.id}, ${title}, ${raw}, ${raw.length}, ${kind}, ${s.secret ?? false}, ${s.password ?? null})`;
+  const t = await readThumbForm(form, "document", { spaceId });
+  if ("error" in t) return { error: t.error };
+  await insertDocument({ spaceId, userId: user.id, title, raw, kind, secret: s, thumb: t.image });
   refresh();
   return { ok: Date.now() };
 }
@@ -69,11 +70,31 @@ export async function writeDocument(rawSpaceId: number, _prev: DocumentFormState
   if (raw.length > DOCUMENT_MAX_BYTES) return { error: "글이 너무 깁니다." };
   const s = await readSecretForm(form);
   if ("error" in s) return { error: s.error };
+  const t = await readThumbForm(form, "document", { spaceId });
+  if ("error" in t) return { error: t.error };
 
-  const [row] = await sql<{ id: number }[]>`
-    insert into documents (space_id, uploaded_by, title, file, size, kind, secret, secret_password)
-    values (${spaceId}, ${user.id}, ${title}, ${raw}, ${raw.length}, ${kind}, ${s.secret ?? false}, ${s.password ?? null}) returning id`;
-  redirect(`/documents/${row.id}`);
+  const id = await insertDocument({ spaceId, userId: user.id, title, raw, kind, secret: s, thumb: t.image });
+  redirect(`/documents/${id}`);
+}
+
+/** 문서와 (있으면) 섬네일을 함께 넣는다 */
+async function insertDocument(d: {
+  spaceId: number;
+  userId: number;
+  title: string;
+  raw: Buffer;
+  kind: DocumentKind;
+  secret: { secret: boolean | undefined; password: string | null | undefined };
+  thumb: Buffer | null;
+}) {
+  return sql.begin(async (tx) => {
+    const [row] = await tx<{ id: number }[]>`
+      insert into documents (space_id, uploaded_by, title, file, size, kind, secret, secret_password)
+      values (${d.spaceId}, ${d.userId}, ${d.title}, ${d.raw}, ${d.raw.length}, ${d.kind}, ${d.secret.secret ?? false}, ${d.secret.password ?? null})
+      returning id`;
+    await saveThumb(tx, "document", row.id, d.thumb);
+    return row.id;
+  });
 }
 
 /** UTF-8 로 읽고, 안 되면 한글 윈도우 메모장 기본값인 EUC-KR(CP949) 로 읽는다. 바이너리면 null */
@@ -125,6 +146,8 @@ export async function updateDocument(id: number, _prev: DocumentFormState, form:
   }
   const s = await readSecretForm(form);
   if ("error" in s) return { error: s.error };
+  const t = await readThumbForm(form, "document", { postId: id });
+  if ("error" in t) return { error: t.error };
 
   const error = await sql.begin(async (tx) => {
     const [doc] = await tx<{ kind: DocumentKind }[]>`
@@ -138,6 +161,7 @@ export async function updateDocument(id: number, _prev: DocumentFormState, form:
       where id = ${id}`;
     // 비밀번호가 바뀌었으면 전에 맞힌 사람도 다시 입력해야 한다
     if (s.password !== undefined) await tx`delete from secret_unlocks where kind = 'document' and post_id = ${id}`;
+    await saveThumb(tx, "document", id, t.image);
     await setLinkedLogs(tx, "document", id, readLogIds(form.getAll("logs")));
     return null;
   });

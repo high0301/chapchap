@@ -8,12 +8,15 @@ import { ButtonLink, buttonClass } from "@/app/components/button";
 import { ExportButton } from "@/app/components/export/export-button";
 import { EmptyState } from "@/app/components/empty-state";
 import { PageShell, SpaceTitle } from "@/app/components/page-shell";
+import { getThumbList } from "@/lib/thumbs";
+import { ThumbColsButton } from "@/app/components/thumb-cols";
 import { CategoryBar } from "@/app/components/category-bar";
 import { MemberOnly } from "@/app/components/member-only";
 import { ReadOnlyProvider } from "@/app/components/read-only";
 import { LOG_CATEGORY_MAX } from "@/lib/types";
 import { addCategory, deleteCategory, renameCategory } from "./actions";
 import { LogGrid } from "./log-grid";
+import { LogThumbList } from "./log-thumb-list";
 
 export default function LogListPage({ searchParams }: PageProps<"/log">) {
   return (
@@ -22,6 +25,7 @@ export default function LogListPage({ searchParams }: PageProps<"/log">) {
       actions={
         // 내보내기·새 로그는 회원만. 방문자에게는 아무것도 보이지 않는다.
         <Suspense fallback={null}>
+          <Cols searchParams={searchParams} />
           <MemberOnly>
             <Actions searchParams={searchParams} />
           </MemberOnly>
@@ -54,6 +58,14 @@ async function Actions({ searchParams }: { searchParams: SP }) {
   );
 }
 
+/** 섬네일 리스트일 때만: 1열 / 2열 전환 (방문자도 쓴다) */
+async function Cols({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const viewer = await requireViewer("log");
+  const space = await resolveViewerSpace(viewer, "log", (await searchParams).s);
+  const state = space && (await getThumbList(space.id));
+  return state && <ThumbColsButton state={state} />;
+}
+
 async function Logs({ searchParams }: { searchParams: SP }) {
   const viewer = await requireViewer("log");
   const sp = await searchParams;
@@ -65,7 +77,8 @@ async function Logs({ searchParams }: { searchParams: SP }) {
     typeof sp.category === "string" && /^\d{1,9}$/.test(sp.category)
       ? categories.find((c) => c.id === Number(sp.category))
       : undefined;
-  const logs = await maskSecret("log", await listLogs(space.id, current?.id), () => ({ title: SECRET_TITLE, script: null }));
+  const logs = await maskSecret("log", await listLogs(space.id, current?.id), () => ({ title: SECRET_TITLE, script: null, noteCount: 0, thumbId: null }));
+  const thumbs = await getThumbList(space.id);
   return (
     <ReadOnlyProvider value={viewer.readOnly}>
       <CategoryBar
@@ -93,6 +106,8 @@ async function Logs({ searchParams }: { searchParams: SP }) {
             )}
           </EmptyState>
         )
+      ) : thumbs ? (
+        <LogThumbList state={thumbs} logs={logs} />
       ) : (
         // 카테고리를 바꾸면 카드가 다시 떠오르도록 새로 마운트한다.
         <LogGrid key={`${space.id}-${current?.id ?? "all"}`} logs={logs} />

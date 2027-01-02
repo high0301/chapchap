@@ -1,5 +1,6 @@
 import "server-only";
 import { sql } from "./db";
+import { thumbColumn } from "./thumbs";
 import type {
   WorldCategory,
   WorldComment,
@@ -22,6 +23,7 @@ const baseColumns = () => sql`
   p.id, p.space_id as "spaceId", p.title, p.secret, p.author_id as "authorId", u.display_name as "authorName", ${ts("p.created_at")} as "createdAt",
   (select count(*)::int from world_comments c where c.post_id = p.id) as "commentCount",
   (select count(*)::int from world_memos m where m.post_id = p.id) as "memoCount",
+  ${thumbColumn("world", "p.id")} as "thumbId",
   case when cat.id is null then null else json_build_object('id', cat.id, 'name', cat.name) end as category,
   case when r.id is null then null else json_build_object('id', r.id, 'name', r.name) end as realm,
   p.importance,

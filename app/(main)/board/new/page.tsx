@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { listBoardCategories, listBoardTags } from "@/lib/board";
 import { logPickerOptions } from "@/lib/log-links";
 import { secretPostsEnabled } from "@/lib/secret";
+import { thumbFieldOf } from "@/lib/thumbs";
 import { PageShell } from "@/app/components/page-shell";
 import { ResetOnNavigate } from "@/app/components/reset-on-navigate";
 import { SecretEnabledProvider } from "@/app/components/secret";
@@ -28,16 +29,17 @@ async function Form({ searchParams }: { searchParams: Promise<Record<string, str
   // ?s= 의 게시판에 올린다 (없으면 기본 아카이브)
   const space = await resolveSpace("board", (await searchParams).s);
   if (!space) notFound();
-  const [categories, tags, logOptions, secret] = await Promise.all([
+  const [categories, tags, logOptions, secret, thumb] = await Promise.all([
     listBoardCategories(space.id),
     listBoardTags(space.id),
     logPickerOptions(),
     secretPostsEnabled(),
+    thumbFieldOf("board", { spaceId: space.id }),
   ]);
   return (
     <ResetOnNavigate>
       {/* 폼이 길어서 칸 이동 탭을 스크롤 영역 위에 붙여 둔다 */}
-      <StickySectionBar sections={boardFormSections({ secret })} />
+      <StickySectionBar sections={boardFormSections({ secret, thumb: !!thumb })} />
       <SecretEnabledProvider value={secret}>
         <BoardForm
           action={createBoardPost.bind(null, space.id)}
@@ -47,6 +49,7 @@ async function Form({ searchParams }: { searchParams: Promise<Record<string, str
           logOptions={logOptions}
           submitLabel="올리기"
           cancelHref={`/board?s=${space.id}`}
+          thumb={thumb}
         />
       </SecretEnabledProvider>
     </ResetOnNavigate>

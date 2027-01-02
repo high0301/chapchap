@@ -2,6 +2,7 @@ import "server-only";
 import { sql } from "./db";
 import { reactionsOf } from "./reactions";
 import { characterImageUrl, type CharacterImage, type GalleryItem, type GalleryLogRef, type GalleryPhoto, type GalleryTag, type GalleryThumb } from "./types";
+import { thumbColumn } from "./thumbs";
 import type { BoardLink, Bookmark, CharacterProfile, CharacterRef, CharacterWithOwner, DiceResult, DocumentItem, PostScript, LogScriptRef, LogCard, LogCategory, LogMode, LogSummary, Post, StandingSide } from "./types";
 
 // 이 모듈의 함수들은 권한 확인이 끝난 호출부에서만 쓴다.
@@ -121,12 +122,19 @@ export async function listLogs(spaceId: number, categoryId?: number): Promise<Lo
       category: LogCategory | null;
       secret: boolean;
       script: LogScriptRef | null;
+      author_name: string | null;
+      note_count: number;
+      thumb_id: number | null;
     }[]
   >`
     select l.id, l.title, l.secret, to_char(l.log_date, 'YYYY-MM-DD') as log_date,
       ${logScriptColumn()} as script,
       (select count(*)::int from posts p where p.log_id = l.id and p.deleted_at is null) as post_count,
       (select max(p.created_at) from posts p where p.log_id = l.id and p.deleted_at is null) as last_post_at,
+      (select u.display_name from users u where u.id = l.created_by) as author_name,
+      (select count(*)::int from bookmark_notes n join posts p on p.id = n.post_id
+        where p.log_id = l.id and p.deleted_at is null) as note_count,
+      ${thumbColumn("log", "l.id")} as thumb_id,
       ${logCategoryColumn()} as category
     from logs l
     where l.space_id = ${spaceId}
@@ -141,6 +149,9 @@ export async function listLogs(spaceId: number, categoryId?: number): Promise<Lo
     category: r.category,
     secret: r.secret,
     script: r.script,
+    authorName: r.author_name,
+    noteCount: r.note_count,
+    thumbId: r.thumb_id,
   }));
 }
 
@@ -563,6 +574,9 @@ export async function listGalleryTags(spaceId: number): Promise<GalleryTag[]> {
 // 모듈을 읽을 때 sql`` 을 부르면 그 자리에서 DB 연결을 만들어, DATABASE_URL 이 없는 빌드가 실패한다. 쿼리할 때 만든다.
 const documentColumns = () => sql`
   d.id, d.space_id as "spaceId", d.title, d.secret, d.secret_password is not null as "hasPassword", d.kind, d.size, d.uploaded_by as "uploaderId", u.display_name as "uploaderName",
+  ${thumbColumn("document", "d.id")} as "thumbId",
+  (select count(*)::int from document_memo_comments c join document_memos m on m.id = c.memo_id where m.document_id = d.id) as "commentCount",
+  (select count(*)::int from document_memos m where m.document_id = d.id) as "memoCount",
   to_char(d.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as "createdAt"`;
 
 /** 한 문서 게시판(spaceId)에 올린 PDF·txt·HTML 목록 (파일 내용은 빼고). 최근에 올린 순. */
